@@ -1,0 +1,2208 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="color-scheme" content="dark" />
+  <title>الطاعون</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111a2e;
+      --border: rgba(255,255,255,.1);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --emerald: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    body {
+      background:
+        radial-gradient(circle at 50% -10%, rgba(59,130,246,.28), transparent 45%),
+        radial-gradient(circle at 100% 30%, rgba(139,92,246,.16), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Cairo', Tahoma, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    #app {
+      height: 100dvh;
+      width: 100vw;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+    .home-head {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 2px 4px;
+      text-align: center;
+      flex: 0 0 auto;
+    }
+    .home-logo { font-size: 32px; line-height: 1; filter: drop-shadow(0 0 14px rgba(239,68,68,.35)); }
+    .home-title { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+    .home-sub { margin: 0; color: var(--muted); font-size: 11.5px; }
+    .room-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 4px;
+      flex: 0 0 auto;
+    }
+    .room-code-mini { color: var(--muted); font-size: 12px; }
+    .room-code-mini b { color: #bfdbfe; letter-spacing: 2px; }
+    .home-grid, .room-grid {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, .85fr);
+      gap: 10px;
+      overflow: hidden;
+    }
+    .col-main, .col-side {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding-bottom: 2px;
+    }
+    @media (orientation: portrait) and (max-width: 900px) {
+      .home-grid, .room-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: linear-gradient(180deg, rgba(17,26,46,.92), rgba(12,19,34,.94));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 8px 22px rgba(0,0,0,.24);
+      backdrop-filter: blur(8px);
+    }
+    .invite-card { border-color: rgba(16,185,129,.45); }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #a7f3d0;
+      background: rgba(16,185,129,.16);
+      border: 1px solid rgba(16,185,129,.3);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .invite-title { margin: 0 0 8px; font-size: 17px; }
+    .code-inline {
+      display: inline-block;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 1px 10px;
+      letter-spacing: 3px;
+      font-weight: 800;
+      color: #bfdbfe;
+    }
+    .field { margin-bottom: 8px; }
+    .label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input[type="text"], textarea {
+      width: 100%;
+      font: inherit;
+      font-size: 16px;
+      color: var(--text);
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 9px 11px;
+      outline: none;
+    }
+    input[type="text"]:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
+    .code-input {
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0;
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .emoji-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+    .emoji-btn {
+      width: 34px; height: 34px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      font-size: 17px;
+      cursor: pointer;
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+    }
+    .emoji-btn:active { transform: scale(.94); }
+    .emoji-btn.selected { border-color: var(--primary); background: rgba(59,130,246,.22); box-shadow: 0 0 0 2px rgba(59,130,246,.2); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 6px 10px;
+      border-radius: 11px;
+      border: 1px solid transparent;
+      font: inherit;
+      font-weight: 700;
+      font-size: 13.5px;
+      color: #fff;
+      background: #1e293b;
+      cursor: pointer;
+      transition: transform .12s ease, opacity .12s ease;
+    }
+    .btn:active { transform: scale(.98); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; filter: grayscale(.2); }
+    .btn-block { width: 100%; }
+    .btn-xl { min-height: 42px; font-size: 15px; }
+    .btn-sm { min-height: 30px; padding: 4px 8px; font-size: 12px; border-radius: 8px; }
+    .btn-primary { background: linear-gradient(180deg, #3b82f6, #2563eb); }
+    .btn-emerald { background: linear-gradient(180deg, #10b981, #059669); }
+    .btn-red { background: linear-gradient(180deg, #ef4444, #dc2626); }
+    .btn-ghost { background: rgba(255,255,255,.04); border-color: var(--border); color: var(--text); }
+    .btn-whatsapp { background: linear-gradient(180deg, #22c55e, #16a34a); }
+    .danger-text { color: #fca5a5; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .btn-row .btn { flex: 1 1 100px; }
+    .muted { color: var(--muted); }
+    .small { font-size: 11.5px; }
+    .center { text-align: center; }
+    .center-text { text-align: center; margin-top: 6px; font-size: 12.5px; }
+    .divider { height: 1px; background: var(--border); margin: 8px 0; }
+    .notice {
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,.03);
+      padding: 7px 9px;
+      border-radius: 11px;
+      font-size: 12.5px;
+      margin: 6px 0;
+    }
+    .notice.amber { border-color: rgba(245,158,11,.45); background: rgba(245,158,11,.1); }
+    .notice.red { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.1); }
+    .notice.emerald { border-color: rgba(16,185,129,.45); background: rgba(16,185,129,.1); }
+    .notice.purple { border-color: rgba(139,92,246,.45); background: rgba(139,92,246,.12); }
+    .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-weight: 700; }
+    .section-title { font-weight: 700; margin: 6px 0 5px; font-size: 13px; }
+    .player-list { display: flex; flex-direction: column; gap: 5px; }
+    .player-list.compact { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+    .player-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(255,255,255,.035);
+      border: 1px solid rgba(255,255,255,.06);
+      border-radius: 10px;
+      padding: 5px 7px;
+      font-size: 12.5px;
+    }
+    .player-row.dead { opacity: .55; }
+    .player-main { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .player-main span:not(.avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .avatar { font-size: 16px; flex: 0 0 auto; }
+    .player-status { color: var(--muted); font-size: 11px; text-align: left; flex: 0 0 auto; max-width: 55%; }
+    .hint-inline { color: #cbd5e1; }
+    .offline-dot { font-size: 9px; }
+    .code-big { font-size: 26px; font-weight: 800; text-align: center; letter-spacing: 5px; color: #bfdbfe; margin: 0 0 6px; }
+    .lobby-hero { text-align: center; }
+    .phase-head { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
+    .timer-wrap { position: relative; width: 44px; height: 44px; flex: 0 0 auto; }
+    .timer-ring { width: 44px; height: 44px; transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: rgba(255,255,255,.1); stroke-width: 6; }
+    .ring-fg { fill: none; stroke: var(--primary); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset .45s linear, stroke .3s ease; }
+    .timer-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; }
+    .timer-wrap.pulse .timer-text { animation: pulse .7s ease-in-out infinite; }
+    .phase-meta { min-width: 0; }
+    .phase-title { font-size: 16px; font-weight: 800; line-height: 1.2; }
+    .phase-sub { font-size: 11px; color: var(--muted); }
+    .role-card {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      padding: 10px;
+      text-align: center;
+      margin-top: 6px;
+    }
+    .role-plague { background: rgba(239,68,68,.14); border-color: rgba(239,68,68,.55); }
+    .role-doctor { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.45); }
+    .role-sheriff { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.45); }
+    .role-citizen { background: rgba(59,130,246,.10); border-color: rgba(59,130,246,.35); }
+    .role-icon { font-size: 28px; line-height: 1.1; }
+    .role-title { font-size: 19px; font-weight: 800; margin: 2px 0; }
+    .role-desc { font-size: 12.5px; color: #e2e8f0; margin-bottom: 6px; }
+    .team-panel {
+      border: 1px dashed rgba(139,92,246,.55);
+      background: rgba(139,92,246,.08);
+      border-radius: 13px;
+      padding: 7px 9px;
+      margin-top: 6px;
+    }
+    .team-title { font-weight: 800; color: #ddd6fe; font-size: 12.5px; }
+    .team-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: rgba(255,255,255,.055);
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 11.5px;
+    }
+    .target-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 6px;
+      margin: 6px 0;
+    }
+    .target-btn {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 5px;
+      min-height: 42px;
+      padding: 5px 7px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      background: rgba(15,23,42,.9);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      text-align: right;
+      cursor: pointer;
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+    }
+    .target-btn:active { transform: scale(.97); }
+    .target-btn.selected { border-color: var(--primary); background: rgba(59,130,246,.22); box-shadow: 0 0 0 2px rgba(59,130,246,.18); }
+    .target-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .vote-badge { font-size: 10.5px; color: #cbd5e1; margin-inline-start: auto; }
+    .hint-meta { display: flex; justify-content: space-between; align-items: center; margin: 3px 0; }
+    .char-count { font-size: 12px; font-weight: 700; color: #bfdbfe; }
+    .hint-submitted {
+      background: rgba(16,185,129,.08);
+      border: 1px solid rgba(16,185,129,.32);
+      border-radius: 12px;
+      padding: 7px 9px;
+      margin: 5px 0;
+    }
+    .hint-text { font-weight: 700; margin: 2px 0 5px; color: #d1fae5; font-size: 13px; }
+    .result-card { text-align: center; padding: 14px 10px; }
+    .plague-win { background: linear-gradient(180deg, rgba(127,29,29,.55), rgba(17,26,46,.92)); border-color: rgba(239,68,68,.5); }
+    .citizens-win { background: linear-gradient(180deg, rgba(6,78,59,.5), rgba(17,26,46,.92)); border-color: rgba(16,185,129,.5); }
+    .result-icon { font-size: 34px; line-height: 1.1; }
+    .result-title { font-size: 20px; font-weight: 800; margin: 3px 0 2px; }
+    .result-reason { font-size: 12px; color: #e2e8f0; }
+    .rules-card summary { cursor: pointer; font-weight: 800; color: #bfdbfe; font-size: 12.5px; }
+    .rules-card ul { margin: 6px 0 0; padding-inline-start: 14px; color: #cbd5e1; font-size: 11.5px; }
+    .rules-card li { margin-bottom: 3px; }
+    .stale-banner {
+      position: fixed;
+      top: calc(6px + env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 80;
+      background: linear-gradient(180deg, #fbbf24, #f59e0b);
+      color: #111827;
+      font-weight: 800;
+      text-align: center;
+      padding: 7px 12px;
+      border-radius: 11px;
+      box-shadow: 0 8px 22px rgba(0,0,0,.35);
+      cursor: pointer;
+      font-size: 12.5px;
+      max-width: 92%;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      background: rgba(2,6,23,.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .modal { width: 100%; max-width: 320px; }
+    .modal-title { font-size: 16px; font-weight: 800; margin-bottom: 5px; }
+    .modal-message { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+    .modal-actions { display: flex; gap: 6px; }
+    .modal-actions .btn { flex: 1; }
+    .spinner {
+      width: 28px; height: 28px;
+      border: 3px solid rgba(255,255,255,.15);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      margin: 4px auto 8px;
+      animation: spin .8s linear infinite;
+    }
+    #toasts {
+      position: fixed;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      left: 0; right: 0;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding: 0 12px;
+      pointer-events: none;
+    }
+    .toast {
+      width: 100%;
+      max-width: 420px;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 11px;
+      font-size: 12.5px;
+      text-align: center;
+      box-shadow: 0 10px 24px rgba(0,0,0,.35);
+      transition: opacity .3s ease, transform .3s ease;
+      animation: toastIn .2s ease;
+    }
+    .toast.error { border-color: rgba(239,68,68,.55); background: #3b111a; }
+    .toast.success { border-color: rgba(16,185,129,.5); background: #0b2a22; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm';
+
+    const SUPABASE_URL = 'https://lilgmxaqboktonshqddd.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxpbGdteGFxYm9rdG9uc2hxZGRkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0MDY3MTksImV4cCI6MjExMzk4MjcxOX0.ygWq08ADGr3OiFSk7a5jWbB3X1Drjxi3y_Y7lavPL70';
+
+    const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+    });
+
+    const app = document.getElementById('app');
+    const toastsEl = document.getElementById('toasts');
+
+    function anyTrue() {
+      for (var i = 0; i < arguments.length; i++) {
+        if (arguments[i]) return true;
+      }
+      return false;
+    }
+
+    function truthyOr(a, b) {
+      if (a) return a;
+      return b;
+    }
+
+    function definedOr(a, b) {
+      if (a === null) return b;
+      if (a === undefined) return b;
+      return a;
+    }
+
+    let lastLandscapeTry = 0;
+    async function tryEnterLandscape(force) {
+      if (force === undefined) force = false;
+      const now = Date.now();
+      if (!force && now - lastLandscapeTry < 800) return;
+      lastLandscapeTry = now;
+      if (document.visibilityState !== 'visible') return;
+      const alreadyLandscape = window.matchMedia('(orientation: landscape)').matches;
+      if (alreadyLandscape && document.fullscreenElement) return;
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          try {
+            await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+          } catch (e) {
+            try { await document.documentElement.requestFullscreen(); } catch (e2) {}
+          }
+        }
+      } catch (e3) {}
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape').catch(function () {});
+        }
+      } catch (e4) {}
+    }
+
+    setTimeout(function () { tryEnterLandscape(true); }, 60);
+
+    const gestureEvents = ['pointerdown', 'touchstart', 'click'];
+    const gestureHandler = function () { tryEnterLandscape(false); };
+    gestureEvents.forEach(function (evt) {
+      document.addEventListener(evt, gestureHandler, { passive: true, capture: true });
+    });
+
+    document.addEventListener('fullscreenchange', function () {
+      if (document.fullscreenElement) {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(function () {});
+        }
+      }
+    });
+
+    const EMOJIS = ['😀','😎','🤠','🥶','🤡','👻','🐱','🐶','🦊','🐼','🦁','🐸','🦉','🐙','🐢','🦄','🐝','🐺'];
+    const KEY = { name: 'plague_name', emoji: 'plague_emoji', room: 'plague_room_id', pending: 'plague_pending_code' };
+    const PHASE_DURATIONS = { role_reveal: 10000, night: 25000, dawn: 8000, hinting: 40000, voting: 25000 };
+    const TIMER_COLORS = { role_reveal: '#8b5cf6', night: '#6366f1', dawn: '#f59e0b', hinting: '#3b82f6', voting: '#ef4444' };
+
+    const store = {
+      get: function (k) {
+        try { return localStorage.getItem(k); } catch (e) { return null; }
+      },
+      set: function (k, v) {
+        try { localStorage.setItem(k, v); } catch (e) {}
+      },
+      remove: function (k) {
+        try { localStorage.removeItem(k); } catch (e) {}
+      }
+    };
+
+    let homeName = store.get(KEY.name);
+    if (!homeName) homeName = '';
+    let selectedEmoji = store.get(KEY.emoji);
+    if (!selectedEmoji) {
+      selectedEmoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+      store.set(KEY.emoji, selectedEmoji);
+    } else if (!EMOJIS.includes(selectedEmoji)) {
+      selectedEmoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+      store.set(KEY.emoji, selectedEmoji);
+    }
+    let joinCodeInput = '';
+    let pendingCode = null;
+    let roomId = store.get(KEY.room);
+    if (!roomId) roomId = null;
+
+    let state = null;
+    let serverOffset = 0;
+    let staleBanner = false;
+    let bannerPhaseKey = null;
+    let staleTimer = null;
+    let modal = null;
+    let homeBusy = false;
+    let actionInFlight = false;
+    let revealedRole = false;
+    let editingHint = false;
+    let hintDraft = '';
+    let dawnInfo = null;
+    let lastVotingOutcome = null;
+    let pendingNightAction = null;
+    let pendingVoteTarget = null;
+    let hiddenPhaseKey = null;
+
+    let roomChannel = null;
+    let pollTimer = null;
+    let heartbeatTimer = null;
+    let tickTimer = null;
+    let refetchTimer = null;
+
+    let fetching = false;
+    let pendingFetch = false;
+    let resolving = false;
+    let resolveCooldownUntil = 0;
+    let resolvedGuards = new Set();
+    let authInFlight = null;
+    let lastResolveErrorAt = 0;
+
+    function esc(v) {
+      if (v === null) return '';
+      if (v === undefined) return '';
+      return String(v).replace(/[&<>"']/g, function (s) {
+        if (s === '&') return '&amp;';
+        if (s === '<') return '&lt;';
+        if (s === '>') return '&gt;';
+        if (s === '"') return '&quot;';
+        if (s === "'") return '&#39;';
+        return s;
+      });
+    }
+
+    function toast(msg, type) {
+      if (type === undefined) type = 'info';
+      const el = document.createElement('div');
+      el.className = 'toast ' + type;
+      el.textContent = msg;
+      toastsEl.appendChild(el);
+      setTimeout(function () {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+      }, 3000);
+      setTimeout(function () { el.remove(); }, 3400);
+    }
+
+    function mapError(err) {
+      let raw = '';
+      if (err) {
+        if (err.message) raw = String(err.message);
+        else raw = String(err);
+      }
+      const key = raw.toLowerCase();
+      const map = {
+        'not authenticated': 'محتاج تحديث الصفحة',
+        'room_not_found': 'الغرفة مش موجودة',
+        'game_in_progress': 'اللعبة بدأت بالفعل',
+        'room_full': 'الغرفة اتملت',
+        'need_4_players': 'محتاجين 4 لاعبين على الأقل',
+        'only_host': 'ده لصاحب الغرفة بس',
+        'wrong_phase': 'المرحلة اتغيرت، جرب تاني',
+        'hint_1_to_60': 'التلميح لازم 1–60 حرف',
+        'dead': 'أنت ميت — متقدرش تتصرف',
+        'only_plague_team': 'ده لفريق الطاعون بس',
+        'only_doctor': 'ده للدكتور بس',
+        'no_cures': 'العلاجات خلصت',
+        'no_bullet': 'الرصاصة خلصت',
+        'cannot_target_self': 'متقدرش تختار نفسك',
+        'cannot_vote_self': 'متقدرش تصوّت لنفسك',
+        'target_inactive': 'اللاعب ده مش متاح',
+        'invalid_action': 'فعل غير صالح',
+        'kick_only_lobby': 'الطرد في اللوبي بس',
+        'cant_kick_self': 'متقدرش تطرد نفسك',
+        'not_member': 'مش موجود في الغرفة'
+      };
+      const keys = Object.keys(map);
+      for (let i = 0; i < keys.length; i++) {
+        if (key.includes(keys[i])) return map[keys[i]];
+      }
+      console.error('RPC error:', raw);
+      return 'حصل خطأ — جرب تاني';
+    }
+
+    async function ensureAuth(forceRefresh) {
+      if (forceRefresh === undefined) forceRefresh = false;
+      if (authInFlight) return authInFlight;
+      authInFlight = (async function () {
+        let session = null;
+        try {
+          const res = await sb.auth.getSession();
+          if (res && res.data && res.data.session) session = res.data.session;
+        } catch (e0) {}
+        let expired = false;
+        if (session && session.expires_at) {
+          if (session.expires_at * 1000 < Date.now() + 15000) expired = true;
+        }
+        if (session && anyTrue(forceRefresh, expired)) {
+          try {
+            const r = await sb.auth.refreshSession();
+            if (!r.error && r.data && r.data.session) session = r.data.session;
+            else if (expired) session = null;
+          } catch (e1) {
+            if (expired) session = null;
+          }
+        }
+        if (!session) {
+          const r2 = await sb.auth.signInAnonymously();
+          if (r2.error) throw r2.error;
+        }
+      })().finally(function () { authInFlight = null; });
+      return authInFlight;
+    }
+
+    async function callRpc(fn, params, retry) {
+      if (params === undefined) params = {};
+      if (retry === undefined) retry = true;
+      await ensureAuth(false);
+      const r = await sb.rpc(fn, params);
+      const data = r.data;
+      const error = r.error;
+      if (error) {
+        let m = '';
+        if (error.message) m = error.message.toLowerCase();
+        if (retry && anyTrue(m.includes('not authenticated'), m.includes('jwt'))) {
+          try { await ensureAuth(true); } catch (e) {}
+          return callRpc(fn, params, false);
+        }
+        let msg = 'rpc_error';
+        if (error.message) msg = error.message;
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    async function getServerOffset() {
+      try {
+        const data = await callRpc('get_server_time');
+        const ms = new Date(data).getTime();
+        if (Number.isFinite(ms)) serverOffset = ms - Date.now();
+      } catch (e) {
+        serverOffset = 0;
+      }
+    }
+
+    function currentPhaseKey() {
+      if (!state) return null;
+      if (!state.room) return null;
+      return state.room.round_number + ':' + state.room.phase;
+    }
+
+    function computeRemaining() {
+      if (!state) return 0;
+      if (!state.room) return 0;
+      if (!state.room.phase_ends_at) return 0;
+      const end = new Date(state.room.phase_ends_at).getTime();
+      if (!Number.isFinite(end)) return 0;
+      const rem = end - (Date.now() + serverOffset);
+      if (rem < 0) return 0;
+      return rem;
+    }
+
+    function updateTimerDom() {
+      const wrap = document.getElementById('timer-wrap');
+      const txt = document.getElementById('timer-text');
+      const fg = document.getElementById('timer-ring-fg');
+      if (!wrap || !txt || !fg || !state) return;
+      const phase = state.room.phase;
+      const total = PHASE_DURATIONS[phase];
+      if (!total) return;
+      const rem = computeRemaining();
+      const secs = Math.max(0, Math.ceil(rem / 1000));
+      txt.textContent = String(secs);
+      const C = 2 * Math.PI * 26;
+      fg.style.strokeDasharray = String(C);
+      const progress = Math.max(0, Math.min(1, rem / total));
+      fg.style.strokeDashoffset = String(C * (1 - progress));
+      let color = TIMER_COLORS[phase];
+      if (!color) color = '#3b82f6';
+      fg.style.stroke = color;
+      wrap.classList.toggle('pulse', rem > 0 && rem <= 5000);
+    }
+
+    function showStaleBanner() {
+      staleBanner = true;
+      bannerPhaseKey = currentPhaseKey();
+      render();
+      if (staleTimer) clearTimeout(staleTimer);
+      staleTimer = setTimeout(function () {
+        staleBanner = false;
+        bannerPhaseKey = null;
+        render();
+      }, 4000);
+    }
+
+    function hideStaleBanner(renderNow) {
+      if (renderNow === undefined) renderNow = true;
+      staleBanner = false;
+      bannerPhaseKey = null;
+      if (staleTimer) {
+        clearTimeout(staleTimer);
+        staleTimer = null;
+      }
+      if (renderNow) render();
+    }
+
+    async function refetchState(silent) {
+      if (silent === undefined) silent = false;
+      if (!roomId) return;
+      if (fetching) {
+        pendingFetch = true;
+        return;
+      }
+      fetching = true;
+      try {
+        const data = await callRpc('plague_get_state', { p_room_id: roomId });
+        if (!roomId) return;
+        handleStateUpdate(data);
+      } catch (e) {
+        let msg = '';
+        if (e && e.message) msg = String(e.message).toLowerCase();
+        if (anyTrue(msg.includes('not_member'), msg.includes('room_not_found'))) {
+          leaveRoom('الغرفة مش متاحة أو اتقفلت');
+        } else if (!silent) {
+          toast(mapError(e), 'error');
+        }
+      } finally {
+        fetching = false;
+        if (pendingFetch) {
+          pendingFetch = false;
+          scheduleRefetch(50);
+        }
+      }
+    }
+
+    function scheduleRefetch(delay) {
+      if (delay === undefined) delay = 120;
+      if (!roomId) return;
+      if (refetchTimer) clearTimeout(refetchTimer);
+      refetchTimer = setTimeout(function () {
+        refetchTimer = null;
+        refetchState(true);
+      }, delay);
+    }
+
+    function handleStateUpdate(newState) {
+      const prev = state;
+      let prevKey = null;
+      if (prev && prev.room) prevKey = prev.room.round_number + ':' + prev.room.phase;
+      const newKey = newState.room.round_number + ':' + newState.room.phase;
+      const phaseChanged = newKey !== prevKey;
+
+      let nextDawnInfo = null;
+      let enteringDawn = false;
+      if (newState.room.phase === 'dawn') {
+        if (!prev) enteringDawn = true;
+        else if (prev.room.phase !== 'dawn') enteringDawn = true;
+        else if (prev.room.round_number !== newState.room.round_number) enteringDawn = true;
+      }
+
+      if (newState.room.phase === 'dawn') {
+        if (prev && prev.room.phase === 'dawn' && prev.room.round_number === newState.room.round_number && dawnInfo) {
+          nextDawnInfo = dawnInfo;
+        } else if (prev && prev.room.round_number === newState.room.round_number) {
+          const prevMap = new Map();
+          for (let i = 0; i < prev.players.length; i++) prevMap.set(prev.players[i].id, prev.players[i]);
+          const deaths = [];
+          for (let i = 0; i < newState.players.length; i++) {
+            const p = newState.players[i];
+            const old = prevMap.get(p.id);
+            if (old && old.alive === true && p.alive === false) {
+              deaths.push({ id: p.id, name: p.name, emoji: p.emoji });
+            }
+          }
+          nextDawnInfo = {
+            round: newState.room.round_number,
+            deaths: deaths,
+            newInfection: !!newState.room.last_dawn_infected,
+            newlyInfectedMe: prev.me?.infected !== true && newState.me?.infected === true,
+            curedMe: prev.me?.infected === true && newState.me?.infected === false
+          };
+        } else {
+          nextDawnInfo = {
+            round: newState.room.round_number,
+            deaths: [],
+            newInfection: !!newState.room.last_dawn_infected,
+            newlyInfectedMe: false,
+            curedMe: false
+          };
+        }
+      }
+
+      let nextVotingOutcome = lastVotingOutcome;
+      if (prev && prev.room.phase === 'voting' && newState.room.phase === 'night' && newState.room.round_number === prev.room.round_number + 1) {
+        const prevMap = new Map();
+        for (let i = 0; i < prev.players.length; i++) prevMap.set(prev.players[i].id, prev.players[i]);
+        const out = [];
+        for (let i = 0; i < newState.players.length; i++) {
+          const p = newState.players[i];
+          const old = prevMap.get(p.id);
+          if (old && old.alive === true && p.alive === false) {
+            out.push({ id: p.id, name: p.name, emoji: p.emoji });
+          }
+        }
+        nextVotingOutcome = { round: newState.room.round_number, out: out };
+        if (out.length) toast('تم إقصاء ' + out[0].name + ' بالتصويت', 'info');
+      } else if (newState.room.phase !== 'night') {
+        nextVotingOutcome = null;
+      }
+
+      const justInfectedMe = !!(prev && prev.me && newState.me && prev.me.infected !== true && newState.me.infected === true);
+      const justCuredMe = !!(prev && prev.me && newState.me && prev.me.infected === true && newState.me.infected === false);
+      const justDiedMe = !!(prev && prev.me && newState.me && prev.me.alive === true && newState.me.alive === false);
+      const resultToRole = !!(prev && prev.room.phase === 'result' && newState.room.phase === 'role_reveal');
+
+      if (phaseChanged) {
+        editingHint = false;
+        actionInFlight = false;
+        revealedRole = false;
+        pendingNightAction = null;
+        pendingVoteTarget = null;
+        let hd = '';
+        if (newState.me && newState.me.hint) hd = newState.me.hint;
+        if (newState.room.phase === 'hinting') hintDraft = hd;
+        else hintDraft = '';
+        if (staleBanner && bannerPhaseKey && newKey !== bannerPhaseKey) hideStaleBanner(false);
+      }
+
+      if (enteringDawn && nextDawnInfo) {
+        if (nextDawnInfo.newlyInfectedMe) toast('اتصبت! بقيت في فريق الطاعون 🦠', 'error');
+        if (nextDawnInfo.curedMe) toast('اتعالجت! رجعت مواطن 🙂', 'success');
+        let diedMe = false;
+        if (newState.me) {
+          for (let i = 0; i < nextDawnInfo.deaths.length; i++) {
+            if (nextDawnInfo.deaths[i].id === newState.me.id) diedMe = true;
+          }
+        }
+        if (diedMe) toast('أنت مت!', 'error');
+      } else {
+        if (justInfectedMe) toast('اتصبت! بقيت في فريق الطاعون 🦠', 'error');
+        if (justCuredMe) toast('اتعالجت! رجعت مواطن 🙂', 'success');
+        if (justDiedMe && !resultToRole) toast('أنت مت!', 'error');
+      }
+
+      dawnInfo = nextDawnInfo;
+      lastVotingOutcome = nextVotingOutcome;
+      state = newState;
+      render();
+    }
+
+    function cleanupSession() {
+      if (roomChannel) {
+        try { sb.removeChannel(roomChannel); } catch (e) {}
+        roomChannel = null;
+      }
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+      if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+      if (refetchTimer) { clearTimeout(refetchTimer); refetchTimer = null; }
+      if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
+      fetching = false;
+      pendingFetch = false;
+      resolving = false;
+      resolvedGuards = new Set();
+      pendingNightAction = null;
+      pendingVoteTarget = null;
+      hiddenPhaseKey = null;
+    }
+
+    function subscribeRoom(id) {
+      if (roomChannel) {
+        try { sb.removeChannel(roomChannel); } catch (e) {}
+        roomChannel = null;
+      }
+      roomChannel = sb.channel('plague-room-' + id)
+        .on('postgres_changes', {
+          event: 'UPDATE', schema: 'public', table: 'plague_rooms', filter: 'id=eq.' + id
+        }, function () { scheduleRefetch(100); })
+        .subscribe(function (status) {
+          if (anyTrue(status === 'CHANNEL_ERROR', status === 'TIMED_OUT')) scheduleRefetch(800);
+        });
+    }
+
+    function heartbeatNow() {
+      if (!roomId) return;
+      callRpc('plague_heartbeat', { p_room_id: roomId }).catch(function () {});
+    }
+
+    function startTimers() {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(function () {
+        if (!document.hidden && roomId) refetchState(true);
+      }, 3000);
+
+      heartbeatNow();
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      heartbeatTimer = setInterval(heartbeatNow, 10000);
+
+      if (tickTimer) clearInterval(tickTimer);
+      tickTimer = setInterval(function () {
+        if (!state) return;
+        updateTimerDom();
+        maybeAutoResolve();
+      }, 500);
+    }
+
+    function maybeAutoResolve() {
+      if (!state) return;
+      if (!roomId) return;
+      const phase = state.room.phase;
+      if (!['role_reveal', 'night', 'dawn', 'hinting', 'voting'].includes(phase)) return;
+      const key = state.room.round_number + ':' + phase;
+      const rem = computeRemaining();
+      if (rem <= 0) {
+        triggerResolve(false, key);
+      } else if (phase === 'hinting') {
+        const connectedAlive = state.players.filter(function (p) { return p.alive && p.connected; });
+        if (connectedAlive.length > 0 && connectedAlive.every(function (p) { return p.hint_status === 'submitted' || p.hint_status === 'skipped'; })) {
+          triggerResolve(true, key);
+        }
+      }
+    }
+
+    async function triggerResolve(force, key) {
+      if (!roomId) return;
+      if (resolving) return;
+      const guard = (force ? 'force:' : 'time:') + key;
+      if (resolvedGuards.has(guard)) return;
+      if (Date.now() < resolveCooldownUntil) return;
+      resolvedGuards.add(guard);
+      resolving = true;
+      try {
+        await callRpc('plague_resolve_phase', { p_room_id: roomId, p_force: !!force });
+        await refetchState(true);
+      } catch (e) {
+        resolvedGuards.delete(guard);
+        resolveCooldownUntil = Date.now() + 2000;
+        if (Date.now() - lastResolveErrorAt > 4000) {
+          lastResolveErrorAt = Date.now();
+          toast(mapError(e), 'error');
+        }
+      } finally {
+        resolving = false;
+      }
+    }
+
+    async function startRoomSession(id) {
+      cleanupSession();
+      roomId = id;
+      store.set(KEY.room, roomId);
+      state = null;
+      staleBanner = false;
+      bannerPhaseKey = null;
+      modal = null;
+      revealedRole = false;
+      editingHint = false;
+      hintDraft = '';
+      dawnInfo = null;
+      lastVotingOutcome = null;
+      actionInFlight = false;
+      homeBusy = false;
+      resolveCooldownUntil = 0;
+      render();
+
+      await ensureAuth(false).catch(function () {});
+      await getServerOffset();
+      subscribeRoom(roomId);
+      startTimers();
+      await refetchState(false);
+    }
+
+    function leaveRoom(message) {
+      cleanupSession();
+      store.remove(KEY.room);
+      roomId = null;
+      state = null;
+      staleBanner = false;
+      bannerPhaseKey = null;
+      modal = null;
+      revealedRole = false;
+      editingHint = false;
+      hintDraft = '';
+      dawnInfo = null;
+      lastVotingOutcome = null;
+      actionInFlight = false;
+      homeBusy = false;
+      if (message) toast(message, 'info');
+      render();
+    }
+
+    function parseInviteCode() {
+      const sp = new URLSearchParams(location.search);
+      let c = sp.get('code');
+      const hm = location.hash.match(/^#\/p\/([A-Za-z]{4})$/);
+      const pm = location.pathname.match(/\/p\/([A-Za-z]{4})$/);
+      if (hm) c = hm[1];
+      if (pm) c = pm[1];
+      if (c && /^[A-Za-z]{4}$/.test(c.trim())) return c.trim().toUpperCase();
+      return null;
+    }
+
+    function initRoute() {
+      const c = parseInviteCode();
+      if (c) {
+        pendingCode = c;
+        store.set(KEY.pending, c);
+        store.remove(KEY.room);
+        roomId = null;
+        try { history.replaceState({}, '', location.pathname); } catch (e) {}
+      } else {
+        const stored = store.get(KEY.pending);
+        if (stored && /^[A-Z]{4}$/.test(stored)) pendingCode = stored;
+        else store.remove(KEY.pending);
+        if (pendingCode && roomId) {
+          pendingCode = null;
+          store.remove(KEY.pending);
+        }
+      }
+    }
+
+    async function copyText(text) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          toast('تم النسخ', 'success');
+          return;
+        }
+      } catch (e) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (ok) {
+          toast('تم النسخ', 'success');
+          return;
+        }
+      } catch (e2) {}
+      toast('متعرفش ينسخ — انسخ الكود يدوي: ' + text, 'error');
+    }
+
+    function inviteLink() {
+      if (!state) return '';
+      if (!state.room) return '';
+      if (!state.room.code) return '';
+      return location.origin + location.pathname + '?code=' + state.room.code;
+    }
+
+    function shareInviteWhatsApp() {
+      const link = inviteLink();
+      if (!link) return;
+      const text = 'تعال نلعب الطاعون 🦠 — محتاجين 4 لاعبين على الأقل: ' + link;
+      window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    }
+
+    function shareResultWhatsApp() {
+      if (!state) return;
+      if (!state.room) return;
+      const revealMap = new Map();
+      const rr = state.reveal_roles;
+      if (rr) {
+        for (let i = 0; i < rr.length; i++) revealMap.set(rr[i].id, rr[i]);
+      }
+      const plagueNames = state.players.filter(function (p) {
+        const r = revealMap.get(p.id);
+        return r && r.role === 'plague';
+      }).map(function (p) { return p.name; });
+      let joined = plagueNames.join('، ');
+      if (!joined) joined = '—';
+      let winnerText = 'المواطنون كسبوا! 🎉';
+      if (state.room.winner === 'plague') winnerText = 'الطاعون كسب! 🦠';
+      const text = winnerText + ' — الطاعون: ' + joined + ' — تعال نلعب الطاعون: ' + inviteLink();
+      window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    }
+
+    function openModal(opts) {
+      modal = opts;
+      render();
+    }
+
+    async function createRoom() {
+      if (homeBusy) return;
+      const name = homeName.trim();
+      if (!name) return toast('اكتب اسمك', 'error');
+      if (name.length > 20) return toast('الاسم 20 حرف كحد أقصى', 'error');
+      homeBusy = true;
+      render();
+      try {
+        const data = await callRpc('plague_create_room', { p_name: name, p_emoji: selectedEmoji });
+        store.set(KEY.name, name);
+        store.set(KEY.emoji, selectedEmoji);
+        homeBusy = false;
+        await startRoomSession(data.room_id);
+      } catch (e) {
+        homeBusy = false;
+        render();
+        toast(mapError(e), 'error');
+      }
+    }
+
+    async function joinWithCode(code, fromInvite) {
+      if (fromInvite === undefined) fromInvite = false;
+      if (homeBusy) return;
+      const name = homeName.trim();
+      let codeStr = '';
+      if (code) codeStr = String(code);
+      const cleanCode = codeStr.trim().toUpperCase();
+      if (!name) return toast('اكتب اسمك', 'error');
+      if (name.length > 20) return toast('الاسم 20 حرف كحد أقصى', 'error');
+      if (!/^[A-Z]{4}$/.test(cleanCode)) return toast('اكتب كود غرفة صحيح (4 حروف)', 'error');
+      homeBusy = true;
+      render();
+      try {
+        const data = await callRpc('plague_join_room', { p_code: cleanCode, p_name: name, p_emoji: selectedEmoji });
+        store.set(KEY.name, name);
+        store.set(KEY.emoji, selectedEmoji);
+        if (fromInvite) {
+          pendingCode = null;
+          store.remove(KEY.pending);
+        }
+        joinCodeInput = '';
+        homeBusy = false;
+        await startRoomSession(data.room_id);
+      } catch (e) {
+        homeBusy = false;
+        render();
+        toast(mapError(e), 'error');
+      }
+    }
+
+    async function startGame() {
+      if (actionInFlight) return;
+      if (!roomId) return;
+      actionInFlight = true;
+      render();
+      try {
+        await callRpc('plague_start_game', { p_room_id: roomId });
+        await refetchState(true);
+      } catch (e) {
+        toast(mapError(e), 'error');
+      } finally {
+        actionInFlight = false;
+        render();
+      }
+    }
+
+    async function kickPlayer(playerId) {
+      if (actionInFlight) return;
+      if (!roomId) return;
+      actionInFlight = true;
+      render();
+      try {
+        await callRpc('plague_kick_player', { p_room_id: roomId, p_player_id: playerId });
+        await refetchState(true);
+      } catch (e) {
+        toast(mapError(e), 'error');
+      } finally {
+        actionInFlight = false;
+        render();
+      }
+    }
+
+    async function submitNightAction(kind, targetId) {
+      if (actionInFlight) return;
+      if (!state) return;
+      if (!roomId) return;
+      actionInFlight = true;
+      pendingNightAction = { action_type: kind, target_id: targetId };
+      render();
+      try {
+        await callRpc('plague_submit_action', {
+          p_room_id: roomId,
+          p_round: state.room.round_number,
+          p_action: kind,
+          p_target: targetId
+        });
+        await refetchState(true);
+      } catch (e) {
+        toast(mapError(e), 'error');
+      } finally {
+        pendingNightAction = null;
+        actionInFlight = false;
+        render();
+      }
+    }
+
+    async function submitHint() {
+      if (actionInFlight) return;
+      if (!state) return;
+      if (!roomId) return;
+      const t = hintDraft.trim();
+      if (!t) return toast('التلميح لازم 1–60 حرف', 'error');
+      if (t.length > 60) return toast('التلميح لازم 1–60 حرف', 'error');
+      actionInFlight = true;
+      render();
+      try {
+        await callRpc('plague_submit_hint', {
+          p_room_id: roomId,
+          p_round: state.room.round_number,
+          p_text: t
+        });
+        editingHint = false;
+        hintDraft = t;
+        await refetchState(true);
+      } catch (e) {
+        toast(mapError(e), 'error');
+      } finally {
+        actionInFlight = false;
+        render();
+      }
+    }
+
+    async function castVote(targetId) {
+      if (actionInFlight) return;
+      if (!state) return;
+      if (!roomId) return;
+      actionInFlight = true;
+      pendingVoteTarget = targetId;
+      render();
+      try {
+        await callRpc('plague_cast_vote', {
+          p_room_id: roomId,
+          p_round: state.room.round_number,
+          p_target: targetId
+        });
+        await refetchState(true);
+      } catch (e) {
+        toast(mapError(e), 'error');
+      } finally {
+        pendingVoteTarget = null;
+        actionInFlight = false;
+        render();
+      }
+    }
+
+    function focusHintInput() {
+      setTimeout(function () {
+        const el = document.getElementById('hint-input');
+        if (el) {
+          el.focus();
+          try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+        }
+      }, 0);
+    }
+
+    function renderLoading() {
+      return '<div class="card center"><div class="spinner"></div><p class="muted">جاري تحميل الغرفة...</p></div>';
+    }
+
+    function renderIdentity() {
+      let s = '';
+      s += '<div class="field">';
+      s += '<label class="label" for="home-name">اسمك</label>';
+      s += '<input id="home-name" type="text" maxlength="20" placeholder="اكتب اسمك..." value="' + esc(homeName) + '" autocomplete="off" />';
+      s += '</div>';
+      s += '<div class="field">';
+      s += '<div class="label">اختار إيموجي</div>';
+      s += '<div class="emoji-grid">';
+      for (let i = 0; i < EMOJIS.length; i++) {
+        const e = EMOJIS[i];
+        let cls = 'emoji-btn';
+        if (e === selectedEmoji) cls += ' selected';
+        s += '<button type="button" class="' + cls + '" data-action="pick-emoji" data-emoji="' + esc(e) + '" aria-label="إيموجي">' + esc(e) + '</button>';
+      }
+      s += '</div>';
+      s += '</div>';
+      return s;
+    }
+
+    function renderRulesCard() {
+      let s = '';
+      s += '<details class="card rules-card" open>';
+      s += '<summary>إزاي بنلعب؟ (قواعد سريعة)</summary>';
+      s += '<ul>';
+      s += '<li>4–10 لاعبين. الأدوار: الطاعون 🦠، الدكتور 💉 (علاجين)، الشريف 🔫 (رصاصة واحدة)، والباقي مواطنين.</li>';
+      s += '<li>كل ليلة: الطاعون الأصلي يصيب واحد، الدكتور يعالج/يحمي واحد، والشريف ممكن يضرب واحد.</li>';
+      s += '<li>الفجر: بيعلن «في إصابة جديدة» من غير أسماء، وأي قتيل من الشريف بيتعلن اسمه.</li>';
+      s += '<li>بعد الفجر: كل حي يكتب تلميح قصير (شكوك/دفاع)، وبعدين الكل يصوّت على واحد يخرجه نهائيًا.</li>';
+      s += '<li>المصاب بيفضل يلعب مع فريق الطاعون، والدكتور لو عالج مصاب يرجعه مواطن.</li>';
+      s += '<li>المواطنون يفوزوا لو مفيش مصابين أحياء. الطاعون يفوز لو المصابين الأحياء ≥ المواطنين الأحياء.</li>';
+      s += '<li>التعادل أو عدم التصويت = مفيش إقصاء.</li>';
+      s += '</ul>';
+      s += '</details>';
+      return s;
+    }
+
+    function renderHome() {
+      let head = '';
+      head += '<div class="home-head">';
+      head += '<div class="home-logo">🦠</div>';
+      head += '<div>';
+      head += '<h1 class="home-title">الطاعون</h1>';
+      head += '<p class="home-sub">لعبة أدوار وعدوى اجتماعية — 4 لـ 10 لاعبين — بدون تحميل أو تسجيل</p>';
+      head += '</div>';
+      head += '<button class="btn btn-ghost btn-sm" data-action="landscape">📱 بالعرض</button>';
+      head += '</div>';
+
+      if (pendingCode) {
+        let s = head;
+        s += '<div class="home-grid">';
+        s += '<div class="col-main">';
+        s += '<div class="card invite-card">';
+        s += '<div class="badge">دعوة لغرفة</div>';
+        s += '<h2 class="invite-title">انت متعزم على غرفة <span class="code-inline">' + esc(pendingCode) + '</span></h2>';
+        s += renderIdentity();
+        let dis = '';
+        if (homeBusy) dis = 'disabled';
+        let btnText = 'ادخل الغرفة';
+        if (homeBusy) btnText = 'جاري الدخول...';
+        s += '<button class="btn btn-emerald btn-block btn-xl" data-action="join-invite" ' + dis + '>' + btnText + '</button>';
+        let dis2 = '';
+        if (homeBusy) dis2 = 'disabled';
+        s += '<button class="btn btn-ghost btn-block" data-action="clear-invite" ' + dis2 + '>مش دي؟ العب في غرفة تانية</button>';
+        s += '</div>';
+        s += '</div>';
+        s += '<div class="col-side">' + renderRulesCard() + '</div>';
+        s += '</div>';
+        return s;
+      }
+
+      let s = head;
+      s += '<div class="home-grid">';
+      s += '<div class="col-main">';
+      s += '<div class="card">';
+      s += renderIdentity();
+      let disCreate = '';
+      if (homeBusy) disCreate = 'disabled';
+      let createText = 'اعمل غرفة';
+      if (homeBusy) createText = 'جاري الإنشاء...';
+      s += '<button class="btn btn-primary btn-block btn-xl" data-action="create-room" ' + disCreate + '>' + createText + '</button>';
+      s += '</div>';
+      s += '</div>';
+      s += '<div class="col-side">';
+      s += '<div class="card">';
+      s += '<div class="label">عندك كود غرفة؟</div>';
+      s += '<input id="join-code" class="code-input" type="text" inputmode="text" autocapitalize="characters" maxlength="4" placeholder="ABCD" value="' + esc(joinCodeInput) + '" autocomplete="off" />';
+      let disJoin = '';
+      if (homeBusy) disJoin = 'disabled';
+      let joinText = 'ادخل بالكود';
+      if (homeBusy) joinText = 'جاري الدخول...';
+      s += '<button class="btn btn-emerald btn-block" data-action="join-code" ' + disJoin + '>' + joinText + '</button>';
+      s += '</div>';
+      s += renderRulesCard();
+      s += '</div>';
+      s += '</div>';
+      return s;
+    }
+
+    function renderPhaseHeader(st, title, subtitle) {
+      let s = '';
+      s += '<div class="phase-head">';
+      s += '<div class="timer-wrap" id="timer-wrap" data-phase="' + esc(st.room.phase) + '">';
+      s += '<svg class="timer-ring" viewBox="0 0 60 60" aria-hidden="true">';
+      s += '<circle class="ring-bg" cx="30" cy="30" r="26"></circle>';
+      s += '<circle class="ring-fg" id="timer-ring-fg" cx="30" cy="30" r="26"></circle>';
+      s += '</svg>';
+      s += '<div class="timer-text" id="timer-text">--</div>';
+      s += '</div>';
+      s += '<div class="phase-meta">';
+      s += '<div class="phase-title">' + esc(title) + '</div>';
+      s += '<div class="phase-sub">' + esc(subtitle) + '</div>';
+      s += '</div>';
+      s += '</div>';
+      return s;
+    }
+
+    function renderTeamPanel(st) {
+      const me = st.me;
+      if (!me) return '';
+      if (!me.infected) return '';
+      const infected = st.players.filter(function (p) { return p.infected === true; });
+      let chips = '';
+      for (let i = 0; i < infected.length; i++) {
+        const p = infected[i];
+        let dead = '';
+        if (!p.alive) dead = ' (ميت)';
+        chips += '<span class="chip">' + esc(p.emoji) + ' ' + esc(p.name) + dead + '</span>';
+      }
+      if (!chips) chips = '<span class="muted small">لسه مفيش مصابين تانيين</span>';
+      let note = '';
+      if (me.role === 'plague') {
+        if (me.infected) note = 'أنت الطاعون الأصلي — تقدر تصيب واحد كل ليلة.';
+        else note = 'اتعالجت — ملكش فعل إصابة.';
+      } else {
+        note = 'أنت مصاب — الطاعون الأصلي هو اللي بيصيب.';
+      }
+      let s = '';
+      s += '<div class="team-panel">';
+      s += '<div class="team-title">فريق الطاعون 🦠</div>';
+      s += '<div class="team-list">' + chips + '</div>';
+      s += '<div class="muted small">' + esc(note) + '</div>';
+      s += '</div>';
+      return s;
+    }
+
+    function aliveChips(st) {
+      const alive = st.players.filter(function (p) { return p.alive; }).sort(function (a, b) { return a.seat - b.seat; });
+      let chips = '';
+      for (let i = 0; i < alive.length; i++) {
+        const p = alive[i];
+        let you = '';
+        if (p.id === st.me.id) you = ' (أنت)';
+        let inf = '';
+        if (p.infected === true) inf = ' 🦠';
+        chips += '<span class="chip">' + esc(p.emoji) + ' ' + esc(p.name) + you + inf + '</span>';
+      }
+      let s = '';
+      s += '<div class="card">';
+      s += '<div class="section-head"><span>الأحياء</span><span class="muted">' + alive.length + '</span></div>';
+      s += '<div class="player-list compact">' + chips + '</div>';
+      s += '</div>';
+      return s;
+    }
+
+    function roleCardInfo(me) {
+      if (me.role === 'plague') {
+        if (me.infected) {
+          return { title: 'الطاعون', icon: '🦠', cls: 'role-plague', desc: 'أنت الطاعون الأصلي. كل ليلة تقدر تصيب واحد. خليك بعيد عن الشك.' };
+        }
+        return { title: 'طاعون (اتعالجت)', icon: '🛡️', cls: 'role-citizen', desc: 'اتعالجت من الطاعون — بقيت مواطن وبتلعب مع المواطنين.' };
+      }
+      if (me.role === 'doctor') {
+        return { title: 'الدكتور', icon: '💉', cls: 'role-doctor', desc: 'عندك ' + me.cures_left + ' علاج. تقدر تعالج مصاب يرجعه مواطن، أو تحمي حد سليم من العدوى.' };
+      }
+      if (me.role === 'sheriff') {
+        return { title: 'الشريف', icon: '🔫', cls: 'role-sheriff', desc: 'عندك ' + me.bullet_left + ' رصاصة. لو ضربت مصاب هيموت، ولو ضربت مواطن هيموت والرصاصة تضيع.' };
+      }
+      return { title: 'مواطن', icon: '🙂', cls: 'role-citizen', desc: 'راقب التلميحات والتحركات، وصوّت صح عشان تكشف الطاعون.' };
+    }
+
+    function renderLobby(st) {
+      const me = st.me;
+      const players = st.players.slice().sort(function (a, b) { return a.seat - b.seat; });
+      let connected = 0;
+      for (let i = 0; i < players.length; i++) if (players[i].connected) connected++;
+      let canStart = false;
+      if (me.is_host && connected >= 4 && !actionInFlight) canStart = true;
+
+      let notice = '';
+      if (connected < 4) notice = '<div class="notice amber">محتاجين 4 لاعبين على الأقل — عندك ' + connected + '</div>';
+
+      let startBlock = '';
+      if (me.is_host) {
+        let dis = '';
+        if (!canStart) dis = 'disabled';
+        let txt = 'ابدأ اللعبة';
+        if (actionInFlight) txt = 'جاري البدء...';
+        startBlock = '<button class="btn btn-primary btn-block btn-xl" data-action="start-game" ' + dis + '>' + txt + '</button>';
+      } else {
+        startBlock = '<div class="muted center-text">مستنيين صاحب الغرفة يبدأ</div>';
+      }
+
+      let main = '';
+      main += '<div class="card lobby-hero">';
+      main += '<div class="label">كود الغرفة</div>';
+      main += '<div class="code-big">' + esc(st.room.code) + '</div>';
+      main += '<div class="btn-row">';
+      main += '<button class="btn btn-ghost" data-action="copy-code">نسخ الكود</button>';
+      main += '<button class="btn btn-ghost" data-action="copy-invite">نسخ لينك الدعوة</button>';
+      main += '<button class="btn btn-whatsapp" data-action="share-whatsapp">شارك واتساب</button>';
+      main += '</div>';
+      main += notice;
+      main += startBlock;
+      main += '</div>';
+
+      let playersHtml = '';
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        let host = '';
+        if (p.is_host) host = '👑';
+        let off = '';
+        if (!p.connected) off = '<span class="offline-dot">🔴</span>';
+        let kick = '';
+        if (me.is_host && p.id !== me.id) {
+          let dis = '';
+          if (actionInFlight) dis = 'disabled';
+          kick = '<button class="btn btn-ghost btn-sm danger-text" data-action="kick-player" data-id="' + esc(p.id) + '" ' + dis + '>طرد</button>';
+        }
+        playersHtml += '<div class="player-row">';
+        playersHtml += '<div class="player-main">';
+        playersHtml += '<span class="avatar">' + esc(p.emoji) + '</span>';
+        playersHtml += '<span>' + esc(p.name) + '</span>';
+        playersHtml += host + off;
+        playersHtml += '</div>';
+        playersHtml += kick;
+        playersHtml += '</div>';
+      }
+
+      let side = '';
+      side += '<div class="card">';
+      side += '<div class="section-head"><span>اللاعبين</span><span class="muted">' + connected + ' متصل / ' + players.length + '</span></div>';
+      side += '<div class="player-list">' + playersHtml + '</div>';
+      side += '</div>';
+      side += renderRulesCard();
+      return { main: main, side: side };
+    }
+
+    function renderRoleReveal(st) {
+      const info = roleCardInfo(st.me);
+      let main = '';
+      main += '<div class="card">';
+      main += renderPhaseHeader(st, 'كشف الدور', 'الجولة ' + st.room.round_number + ' — متسربش دورك لحد');
+      if (!revealedRole) {
+        main += '<button class="btn btn-primary btn-block btn-xl" data-action="toggle-role">اضغط للكشف</button>';
+      } else {
+        main += '<div class="role-card ' + info.cls + '">';
+        main += '<div class="role-icon">' + info.icon + '</div>';
+        main += '<div class="role-title">' + esc(info.title) + '</div>';
+        main += '<div class="role-desc">' + esc(info.desc) + '</div>';
+        main += '<button class="btn btn-ghost btn-sm" data-action="toggle-role">إخفاء</button>';
+        main += '</div>';
+      }
+      main += '</div>';
+      const side = renderTeamPanel(st) + aliveChips(st);
+      return { main: main, side: side };
+    }
+
+    function renderNight(st) {
+      const me = st.me;
+      const players = st.players.slice().sort(function (a, b) { return a.seat - b.seat; });
+      const alivePlayers = players.filter(function (p) { return p.alive; });
+      let nightAction = pendingNightAction;
+      if (!nightAction) nightAction = st.night_action;
+      let body = '';
+
+      if (!me.alive) {
+        body = '<div class="notice red">أنت ميت — بتتفرج بس. استنى الفجر.</div>';
+      } else {
+        const isOriginalPlague = me.role === 'plague' && me.infected === true;
+        const isDoctor = me.role === 'doctor';
+        const isSheriff = me.role === 'sheriff';
+
+        if (isOriginalPlague) {
+          const targets = alivePlayers.filter(function (p) { return p.id !== me.id && p.infected !== true; });
+          let tg = '';
+          if (targets.length) {
+            tg += '<div class="target-grid">';
+            for (let i = 0; i < targets.length; i++) {
+              const p = targets[i];
+              let cls = 'target-btn';
+              if (nightAction && nightAction.action_type === 'infect' && nightAction.target_id === p.id) cls += ' selected';
+              let dis = '';
+              if (actionInFlight) dis = 'disabled';
+              tg += '<button class="' + cls + '" data-action="night-action" data-kind="infect" data-id="' + esc(p.id) + '" ' + dis + '>';
+              tg += '<span class="avatar">' + esc(p.emoji) + '</span>';
+              tg += '<span>' + esc(p.name) + '</span>';
+              tg += '</button>';
+            }
+            tg += '</div>';
+          } else {
+            tg = '<div class="notice">مفيش أهداف متاحة.</div>';
+          }
+          let chosen = '';
+          if (nightAction && nightAction.action_type === 'infect') {
+            const found = players.find(function (p) { return p.id === nightAction.target_id; });
+            if (found) chosen = '<div class="notice red">اخترت تصيب: ' + esc(found.name) + '</div>';
+          }
+          body = '<div class="section-title">اختر واحد تصيبه</div><div class="muted small">إصابة واحدة كل ليلة. الهدف المصاب أو المحمي مش هيتصاب.</div>' + tg + chosen;
+        } else if (isDoctor) {
+          if (me.cures_left <= 0) {
+            body = '<div class="notice amber">العلاجات خلصت — استنى الفجر.</div>';
+          } else {
+            let tg = '<div class="target-grid">';
+            for (let i = 0; i < alivePlayers.length; i++) {
+              const p = alivePlayers[i];
+              let cls = 'target-btn';
+              if (nightAction && nightAction.action_type === 'treat' && nightAction.target_id === p.id) cls += ' selected';
+              let dis = '';
+              if (actionInFlight) dis = 'disabled';
+              let you = '';
+              if (p.id === me.id) you = ' (أنت)';
+              tg += '<button class="' + cls + '" data-action="night-action" data-kind="treat" data-id="' + esc(p.id) + '" ' + dis + '>';
+              tg += '<span class="avatar">' + esc(p.emoji) + '</span>';
+              tg += '<span>' + esc(p.name) + you + '</span>';
+              tg += '</button>';
+            }
+            tg += '</div>';
+            let chosen = '';
+            if (nightAction && nightAction.action_type === 'treat') {
+              const found = players.find(function (p) { return p.id === nightAction.target_id; });
+              if (found) chosen = '<div class="notice emerald">اخترت تعالج/تحمي: ' + esc(found.name) + '</div>';
+            }
+            body = '<div class="section-title">اختر واحد تعالجه أو تحميه</div><div class="muted small">عندك ' + me.cures_left + ' علاج. لو عالجت مصاب يرجعه مواطن، ولو عالجت سليم بيحميه من العدوى. ينفع تعالج نفسك.</div>' + tg + chosen;
+          }
+        } else if (isSheriff) {
+          if (me.bullet_left <= 0) {
+            body = '<div class="notice amber">الرصاصة خلصت — استنى الفجر.</div>';
+          } else {
+            const targets = alivePlayers.filter(function (p) { return p.id !== me.id; });
+            let tg = '<div class="target-grid">';
+            for (let i = 0; i < targets.length; i++) {
+              const p = targets[i];
+              let cls = 'target-btn';
+              if (nightAction && nightAction.action_type === 'shoot' && nightAction.target_id === p.id) cls += ' selected';
+              let dis = '';
+              if (actionInFlight) dis = 'disabled';
+              tg += '<button class="' + cls + '" data-action="night-action" data-kind="shoot" data-id="' + esc(p.id) + '" ' + dis + '>';
+              tg += '<span class="avatar">' + esc(p.emoji) + '</span>';
+              tg += '<span>' + esc(p.name) + '</span>';
+              tg += '</button>';
+            }
+            tg += '</div>';
+            let chosen = '';
+            if (nightAction && nightAction.action_type === 'shoot') {
+              const found = players.find(function (p) { return p.id === nightAction.target_id; });
+              if (found) chosen = '<div class="notice amber">اخترت تضرب: ' + esc(found.name) + '</div>';
+            }
+            body = '<div class="section-title">اختر واحد تضربه</div><div class="muted small">رصاصة واحدة طول اللعبة. لو ضربت مصاب هيموت، ولو ضربت مواطن هيموت والرصاصة تضيع.</div>' + tg + chosen;
+          }
+        } else if (me.infected) {
+          let targetName = null;
+          if (nightAction && nightAction.action_type === 'infect') {
+            const found = players.find(function (p) { return p.id === nightAction.target_id; });
+            if (found) targetName = found.name;
+          }
+          let extra = '';
+          if (targetName) extra = '<div class="notice">الطاعون الأصلي اختار يصيب: ' + esc(targetName) + '</div>';
+          body = '<div class="notice purple">أنت مصاب — بتلعب مع الطاعون. الطاعون الأصلي هو اللي بيصيب الليلة.</div>' + extra;
+        } else {
+          body = '<div class="notice">الليل... استنى الفجر. راقب وسجّل ملاحظاتك.</div>';
+        }
+      }
+
+      let voteNotice = '';
+      if (lastVotingOutcome && lastVotingOutcome.round === st.room.round_number) {
+        if (lastVotingOutcome.out.length) {
+          let names = '';
+          for (let i = 0; i < lastVotingOutcome.out.length; i++) {
+            const d = lastVotingOutcome.out[i];
+            if (i > 0) names += '، ';
+            names += esc(d.emoji) + ' ' + esc(d.name);
+          }
+          voteNotice = '<div class="notice amber">تم إقصاء <b>' + names + '</b> بالتصويت.</div>';
+        } else {
+          voteNotice = '<div class="notice">مفيش إقصاء من التصويت (تعادل أو مفيش أصوات).</div>';
+        }
+      }
+
+      let main = '';
+      main += '<div class="card">';
+      main += renderPhaseHeader(st, 'الليل', 'الجولة ' + st.room.round_number + ' — الأفعال سرية');
+      main += voteNotice;
+      main += body;
+      main += '</div>';
+      const side = renderTeamPanel(st) + aliveChips(st);
+      return { main: main, side: side };
+    }
+
+    function renderDawn(st) {
+      const me = st.me;
+      let info = dawnInfo;
+      if (!info) {
+        info = { deaths: [], newInfection: !!st.room.last_dawn_infected, newlyInfectedMe: false, curedMe: false };
+      }
+      let body = '';
+      if (info.newInfection) {
+        body += '<div class="notice red"><b>في إصابة جديدة الليلة</b><div class="small">من غير أسماء — خمنوا مين اتصاب.</div></div>';
+      } else {
+        body += '<div class="notice emerald">ليل هادي — مفيش إصابات جديدة.</div>';
+      }
+      if (info.deaths.length) {
+        let names = '';
+        for (let i = 0; i < info.deaths.length; i++) {
+          const d = info.deaths[i];
+          if (i > 0) names += '، ';
+          names += esc(d.emoji) + ' ' + esc(d.name);
+        }
+        body += '<div class="notice amber"><b>مات الليلة:</b> ' + names + '</div>';
+      }
+      if (info.newlyInfectedMe) body += '<div class="notice red"><b>اتصبت! بقيت في فريق الطاعون 🦠</b></div>';
+      if (info.curedMe) body += '<div class="notice emerald"><b>اتعالجت! رجعت مواطن 🙂</b></div>';
+      if (me.alive === false) body += '<div class="notice">أنت ميت — بتتفرج بس.</div>';
+
+      let main = '';
+      main += '<div class="card">';
+      main += renderPhaseHeader(st, 'الفجر', 'الجولة ' + st.room.round_number + ' — النتائج');
+      main += body;
+      main += '</div>';
+      const side = renderTeamPanel(st) + aliveChips(st);
+      return { main: main, side: side };
+    }
+
+    function renderHinting(st) {
+      const me = st.me;
+      const players = st.players.slice().sort(function (a, b) { return a.seat - b.seat; });
+      let composer = '';
+      if (!me.alive) {
+        composer = '<div class="notice">أنت ميت — متقدرش تبعت تلميح. بتتفرج بس.</div>';
+      } else if (me.hint_status === 'submitted' && !editingHint) {
+        let hintVal = '';
+        if (me.hint) hintVal = me.hint;
+        composer = '';
+        composer += '<div class="hint-submitted">';
+        composer += '<div class="label">تلميحك</div>';
+        composer += '<div class="hint-text">' + esc(hintVal) + '</div>';
+        composer += '<button class="btn btn-ghost btn-sm" data-action="hint-edit">تعديل</button>';
+        composer += '</div>';
+      } else {
+        let val = hintDraft;
+        if (!val) val = '';
+        let btnLabel = 'اكتب تلميحك';
+        if (editingHint) btnLabel = 'عدّل تلميحك';
+        let dis = '';
+        if (actionInFlight) dis = 'disabled';
+        else if (val.trim().length === 0) dis = 'disabled';
+        else if (val.length > 60) dis = 'disabled';
+        let btnText = 'إرسال التلميح';
+        if (actionInFlight) btnText = 'جاري الإرسال...';
+        else if (editingHint) btnText = 'حفظ التعديل';
+        composer = '';
+        composer += '<div class="label">' + btnLabel + '</div>';
+        composer += '<div class="hint-meta">';
+        composer += '<span class="muted small">من 1 لـ 60 حرف</span>';
+        composer += '<span class="char-count" id="hint-count">' + val.length + '/60</span>';
+        composer += '</div>';
+        composer += '<input id="hint-input" type="text" maxlength="60" placeholder="تلميح قصير عن شكوكك أو دفاعك..." value="' + esc(val) + '" autocomplete="off" />';
+        composer += '<button id="hint-submit-btn" class="btn btn-primary btn-block" data-action="hint-submit" ' + dis + '>' + btnText + '</button>';
+        composer += '<div class="muted small" style="margin-top:4px">ينفع تعدّل قبل ما الوقت يخلص.</div>';
+      }
+
+      let main = '';
+      main += '<div class="card">';
+      main += renderPhaseHeader(st, 'التلميح', 'الجولة ' + st.room.round_number + ' — كل حي يكتب تلميح قصير');
+      main += composer;
+      main += '</div>';
+
+      let listHtml = '';
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        let status = '';
+        if (!p.alive) status = '<span class="muted">ميت</span>';
+        else if (p.hint_status === 'submitted') {
+          let hv = '';
+          if (p.hint) hv = p.hint;
+          status = '<span class="hint-inline">' + esc(hv) + '</span>';
+        } else if (p.hint_status === 'skipped') status = '<span class="muted">تخطى</span>';
+        else status = '<span class="muted">بيكتب...</span>';
+        let deadCls = '';
+        if (p.alive === false) deadCls = ' dead';
+        let you = '';
+        if (p.id === me.id) you = ' (أنت)';
+        let inf = '';
+        if (p.infected === true) inf = '🦠';
+        listHtml += '<div class="player-row' + deadCls + '">';
+        listHtml += '<div class="player-main">';
+        listHtml += '<span class="avatar">' + esc(p.emoji) + '</span>';
+        listHtml += '<span>' + esc(p.name) + you + '</span>';
+        listHtml += inf;
+        listHtml += '</div>';
+        listHtml += '<div class="player-status">' + status + '</div>';
+        listHtml += '</div>';
+      }
+
+      let side = '';
+      side += renderTeamPanel(st);
+      side += '<div class="card">';
+      side += '<div class="section-title">تلميحات اللاعبين</div>';
+      side += '<div class="player-list">' + listHtml + '</div>';
+      side += '</div>';
+      return { main: main, side: side };
+    }
+
+    function renderVoting(st) {
+      const me = st.me;
+      const players = st.players.slice().sort(function (a, b) { return a.seat - b.seat; });
+      const alive = players.filter(function (p) { return p.alive; });
+      const candidates = alive.filter(function (p) { return p.id !== me.id; });
+      let selected = pendingVoteTarget;
+      if (!selected) selected = me.vote_target;
+      let body = '';
+      if (!me.alive) {
+        body = '<div class="notice">أنت ميت — بتتفرج على التصويت.</div>';
+      } else {
+        let tg = '<div class="target-grid">';
+        for (let i = 0; i < candidates.length; i++) {
+          const p = candidates[i];
+          let cls = 'target-btn';
+          if (selected === p.id) cls += ' selected';
+          let dis = '';
+          if (actionInFlight) dis = 'disabled';
+          let votes = 0;
+          if (st.vote_counts && st.vote_counts[p.id]) votes = st.vote_counts[p.id];
+          tg += '<button class="' + cls + '" data-action="cast-vote" data-id="' + esc(p.id) + '" ' + dis + '>';
+          tg += '<span class="avatar">' + esc(p.emoji) + '</span>';
+          tg += '<span>' + esc(p.name) + '</span>';
+          tg += '<span class="vote-badge">' + votes + ' 🗳</span>';
+          tg += '</button>';
+        }
+        tg += '</div>';
+        body = '<div class="section-title">اختر واحد تصوّت عليه</div><div class="muted small">التعادل أو عدم التصويت = مفيش إقصاء. التصويت نهائي.</div>' + tg;
+      }
+
+      let main = '';
+      main += '<div class="card">';
+      main += renderPhaseHeader(st, 'التصويت', 'الجولة ' + st.room.round_number + ' — مين الطاعون؟');
+      main += body;
+      main += '</div>';
+
+      let side = renderTeamPanel(st);
+      side += '<div class="card">';
+      side += '<div class="section-title">الأصوات الحالية</div>';
+      side += '<div class="player-list compact">';
+      for (let i = 0; i < alive.length; i++) {
+        const p = alive[i];
+        let you = '';
+        if (p.id === me.id) you = ' (أنت)';
+        let inf = '';
+        if (p.infected === true) inf = ' 🦠';
+        let votes = 0;
+        if (st.vote_counts && st.vote_counts[p.id]) votes = st.vote_counts[p.id];
+        side += '<span class="chip">' + esc(p.emoji) + ' ' + esc(p.name) + you + inf + ' — ' + votes + ' 🗳</span>';
+      }
+      side += '</div>';
+      side += '</div>';
+      return { main: main, side: side };
+    }
+
+    function renderResult(st) {
+      const me = st.me;
+      const isPlagueWin = st.room.winner === 'plague';
+      const revealMap = new Map();
+      const rr = st.reveal_roles;
+      if (rr) {
+        for (let i = 0; i < rr.length; i++) revealMap.set(rr[i].id, rr[i]);
+      }
+      const players = st.players.slice().sort(function (a, b) { return a.seat - b.seat; });
+      function roleLabel(p) {
+        const r = revealMap.get(p.id);
+        let role = 'citizen';
+        if (r && r.role) role = r.role;
+        let infected = p.infected === true;
+        if (r && r.infected !== undefined) infected = r.infected;
+        if (role === 'plague') {
+          if (infected) return 'الطاعون الأصلي 🦠';
+          return 'الطاعون الأصلي (اتعالج) 🛡️';
+        }
+        if (role === 'doctor') return 'الدكتور 💉';
+        if (role === 'sheriff') return 'الشريف 🔫';
+        if (infected) return 'مواطن مصاب 🦠';
+        return 'مواطن 🙂';
+      }
+
+      let main = '';
+      main += '<div class="card result-card ' + (isPlagueWin ? 'plague-win' : 'citizens-win') + '">';
+      main += '<div class="result-icon">' + (isPlagueWin ? '🦠' : '🎉') + '</div>';
+      main += '<div class="result-title">' + (isPlagueWin ? 'الطاعون كسب 😈' : 'المواطنون كسبوا 🎉') + '</div>';
+      main += '<div class="result-reason">' + (isPlagueWin ? 'المصابين الأحياء بقوا نص المواطنين أو أكتر.' : 'مفيش مصابين أحياء متبقيين.') + '</div>';
+      main += '</div>';
+
+      main += '<div class="card">';
+      if (me.is_host) {
+        let dis = '';
+        if (actionInFlight) dis = 'disabled';
+        let txt = 'العب تاني';
+        if (actionInFlight) txt = 'جاري البدء...';
+        main += '<button class="btn btn-primary btn-block btn-xl" data-action="play-again" ' + dis + '>' + txt + '</button>';
+      } else {
+        main += '<div class="muted center-text">صاحب الغرفة هيبدأ الجولة الجاية</div>';
+      }
+      main += '<div class="btn-row">';
+      main += '<button class="btn btn-whatsapp" data-action="share-whatsapp-result">شارك على واتساب</button>';
+      main += '<button class="btn btn-ghost" data-action="copy-invite">انسخ لينك الدعوة</button>';
+      main += '</div>';
+      main += '</div>';
+
+      let playersHtml = '';
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        const r = revealMap.get(p.id);
+        let alive = p.alive;
+        if (r && r.alive !== undefined) alive = r.alive;
+        let deadCls = '';
+        if (alive === false) deadCls = ' dead';
+        let you = '';
+        if (p.id === me.id) you = ' (أنت)';
+        let deadTxt = '';
+        if (alive === false) deadTxt = '— ميت';
+        playersHtml += '<div class="player-row' + deadCls + '">';
+        playersHtml += '<div class="player-main">';
+        playersHtml += '<span class="avatar">' + esc(p.emoji) + '</span>';
+        playersHtml += '<span>' + esc(p.name) + you + '</span>';
+        playersHtml += '</div>';
+        playersHtml += '<div class="player-status">' + esc(roleLabel(p)) + ' <span class="muted">' + deadTxt + '</span></div>';
+        playersHtml += '</div>';
+      }
+
+      let side = '';
+      side += '<div class="card">';
+      side += '<div class="section-title">كشف الأدوار</div>';
+      side += '<div class="player-list">' + playersHtml + '</div>';
+      side += '</div>';
+      return { main: main, side: side };
+    }
+
+    function renderRoom() {
+      if (!state) return renderLoading();
+      const st = state;
+      let res = { main: '', side: '' };
+      if (st.room.phase === 'lobby') res = renderLobby(st);
+      else if (st.room.phase === 'role_reveal') res = renderRoleReveal(st);
+      else if (st.room.phase === 'night') res = renderNight(st);
+      else if (st.room.phase === 'dawn') res = renderDawn(st);
+      else if (st.room.phase === 'hinting') res = renderHinting(st);
+      else if (st.room.phase === 'voting') res = renderVoting(st);
+      else if (st.room.phase === 'result') res = renderResult(st);
+      else res = { main: '<div class="card">مرحلة غير معروفة: ' + esc(st.room.phase) + '</div>', side: '' };
+
+      let s = '';
+      s += '<div class="room-header">';
+      s += '<div class="room-code-mini">غرفة <b>' + esc(st.room.code) + '</b></div>';
+      s += '<div style="display:flex; gap:6px">';
+      s += '<button class="btn btn-ghost btn-sm" data-action="landscape">📱 بالعرض</button>';
+      s += '<button class="btn btn-ghost btn-sm" data-action="leave-room">خروج</button>';
+      s += '</div>';
+      s += '</div>';
+      s += '<div class="room-grid">';
+      s += '<div class="col-main">' + res.main + '</div>';
+      s += '<div class="col-side">' + res.side + '</div>';
+      s += '</div>';
+      return s;
+    }
+
+    function renderModal() {
+      if (!modal) return '';
+      let dangerClass = 'btn-red';
+      if (modal.danger === false) dangerClass = 'btn-primary';
+      let s = '';
+      s += '<div class="modal-backdrop">';
+      s += '<div class="modal card" role="dialog" aria-modal="true">';
+      s += '<div class="modal-title">' + esc(modal.title) + '</div>';
+      s += '<div class="modal-message">' + esc(modal.message) + '</div>';
+      s += '<div class="modal-actions">';
+      s += '<button class="btn btn-ghost" data-action="modal-cancel">إلغاء</button>';
+      s += '<button class="btn ' + dangerClass + '" data-action="modal-confirm">' + esc(modal.confirmText) + '</button>';
+      s += '</div>';
+      s += '</div>';
+      s += '</div>';
+      return s;
+    }
+
+    function render() {
+      const active = document.activeElement;
+      let activeId = null;
+      let selStart = null;
+      let selEnd = null;
+      if (active && active.id) {
+        if (['hint-input', 'home-name', 'join-code'].includes(active.id)) {
+          activeId = active.id;
+          try {
+            selStart = active.selectionStart;
+            selEnd = active.selectionEnd;
+          } catch (e) {}
+        }
+      }
+
+      let html = '';
+      if (staleBanner) html += '<div class="stale-banner" data-action="dismiss-stale">الجولة اتقدمت — اضغط للتحديث</div>';
+      if (!roomId) html += renderHome();
+      else if (!state) html += renderLoading();
+      else html += renderRoom();
+      if (modal) html += renderModal();
+
+      app.innerHTML = html;
+      updateTimerDom();
+
+      if (activeId) {
+        const el = document.getElementById(activeId);
+        if (el) {
+          try {
+            el.focus({ preventScroll: true });
+            if (selStart !== null && el.setSelectionRange) {
+              let endSel = selStart;
+              if (selEnd !== null && selEnd !== undefined) endSel = selEnd;
+              el.setSelectionRange(selStart, endSel);
+            }
+          } catch (e2) {}
+        }
+      }
+    }
+
+    app.addEventListener('input', function (e) {
+      const t = e.target;
+      if (!(t instanceof HTMLElement)) return;
+      if (t.id === 'home-name') {
+        homeName = t.value;
+        store.set(KEY.name, homeName);
+      } else if (t.id === 'join-code') {
+        const v = t.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+        joinCodeInput = v;
+        if (t.value !== v) t.value = v;
+      } else if (t.id === 'hint-input') {
+        hintDraft = t.value;
+        const c = document.getElementById('hint-count');
+        if (c) c.textContent = hintDraft.length + '/60';
+        const b = document.getElementById('hint-submit-btn');
+        if (b) {
+          let dis = false;
+          if (actionInFlight) dis = true;
+          else if (hintDraft.trim().length === 0) dis = true;
+          else if (hintDraft.length > 60) dis = true;
+          b.disabled = dis;
+        }
+      }
+    });
+
+    app.addEventListener('click', async function (e) {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const btn = target.closest('[data-action]');
+      if (!btn) return;
+      const act = btn.dataset.action;
+
+      if (act === 'landscape') {
+        await tryEnterLandscape(true);
+        return;
+      }
+
+      if (act === 'pick-emoji') {
+        const em = btn.dataset.emoji;
+        if (em && EMOJIS.includes(em)) {
+          selectedEmoji = em;
+          store.set(KEY.emoji, em);
+          const all = document.querySelectorAll('.emoji-btn');
+          for (let i = 0; i < all.length; i++) {
+            all[i].classList.toggle('selected', all[i].dataset.emoji === em);
+          }
+        }
+        return;
+      }
+
+      if (act === 'modal-cancel') {
+        modal = null;
+        render();
+        return;
+      }
+      if (act === 'modal-confirm') {
+        const fn = modal?.onConfirm;
+        modal = null;
+        if (fn) await fn();
+        else render();
+        return;
+      }
+      if (act === 'dismiss-stale') {
+        hideStaleBanner(false);
+        refetchState(true);
+        return;
+      }
+      if (act === 'create-room') {
+        if (!homeBusy) await createRoom();
+        return;
+      }
+      if (act === 'join-code') {
+        if (!homeBusy) await joinWithCode(joinCodeInput, false);
+        return;
+      }
+      if (act === 'join-invite') {
+        if (!homeBusy && pendingCode) await joinWithCode(pendingCode, true);
+        return;
+      }
+      if (act === 'clear-invite') {
+        if (homeBusy) return;
+        pendingCode = null;
+        store.remove(KEY.pending);
+        joinCodeInput = '';
+        render();
+        return;
+      }
+
+      if (!state && act !== 'leave-room') return;
+
+      if (act === 'copy-code') {
+        if (state && state.room && state.room.code) await copyText(state.room.code);
+        return;
+      }
+      if (act === 'copy-invite') {
+        const link = inviteLink();
+        if (link) await copyText(link);
+        return;
+      }
+      if (act === 'share-whatsapp') {
+        shareInviteWhatsApp();
+        return;
+      }
+      if (act === 'share-whatsapp-result') {
+        shareResultWhatsApp();
+        return;
+      }
+      if (anyTrue(act === 'start-game', act === 'play-again')) {
+        if (!actionInFlight) await startGame();
+        return;
+      }
+
+      if (act === 'leave-room') {
+        let isHost = false;
+        if (state && state.me && state.me.is_host) isHost = true;
+        let msg = 'متأكد إنك عايز تخرج؟';
+        if (isHost) msg = 'أنت صاحب الغرفة — لو خرجت الغرفة ممكن تتوقف.';
+        openModal({
+          title: 'خروج من الغرفة',
+          message: msg,
+          confirmText: 'خروج',
+          danger: true,
+          onConfirm: function () { leaveRoom(); }
+        });
+        return;
+      }
+
+      if (act === 'kick-player') {
+        if (actionInFlight) return;
+        const pid = btn.dataset.id;
+        const p = state.players.find(function (x) { return x.id === pid; });
+        if (!p) return;
+        openModal({
+          title: 'طرد لاعب',
+          message: 'تطرد ' + p.name + ' من الغرفة؟',
+          confirmText: 'طرد',
+          danger: true,
+          onConfirm: function () { kickPlayer(pid); }
+        });
+        return;
+      }
+
+      if (act === 'toggle-role') {
+        if (state?.room?.phase !== 'role_reveal') return;
+        revealedRole = !revealedRole;
+        render();
+        return;
+      }
+
+      if (act === 'night-action') {
+        if (actionInFlight) return;
+        const kind = btn.dataset.kind;
+        const id = btn.dataset.id;
+        if (kind && id) await submitNightAction(kind, id);
+        return;
+      }
+
+      if (act === 'cast-vote') {
+        if (actionInFlight) return;
+        const id = btn.dataset.id;
+        if (id) await castVote(id);
+        return;
+      }
+
+      if (act === 'hint-edit') {
+        editingHint = true;
+        let hv = '';
+        if (state && state.me && state.me.hint) hv = state.me.hint;
+        hintDraft = hv;
+        render();
+        focusHintInput();
+        return;
+      }
+
+      if (act === 'hint-submit') {
+        if (actionInFlight) return;
+        await submitHint();
+        return;
+      }
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        hiddenPhaseKey = currentPhaseKey();
+      } else if (roomId) {
+        ensureAuth(false).catch(function () {});
+        heartbeatNow();
+        refetchState(true).then(function () {
+          const newKey = currentPhaseKey();
+          if (hiddenPhaseKey && newKey && newKey !== hiddenPhaseKey) showStaleBanner();
+          hiddenPhaseKey = null;
+        });
+      }
+    });
+
+    window.addEventListener('focus', function () {
+      if (roomId && !document.hidden) {
+        heartbeatNow();
+        refetchState(true);
+      }
+    });
+
+    initRoute();
+    if (roomId && !pendingCode) {
+      render();
+      startRoomSession(roomId);
+    } else if (pendingCode) {
+      roomId = null;
+      store.remove(KEY.room);
+      render();
+    } else {
+      render();
+    }
+  </script>
+</body>
+</html>
