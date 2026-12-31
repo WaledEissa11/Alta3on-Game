@@ -449,7 +449,7 @@
 
     setTimeout(function () { tryEnterLandscape(true); }, 60);
 
-    const gestureEvents = ['pointerdown', 'touchstart', 'click'];
+    const gestureEvents = [];
     const gestureHandler = function () { tryEnterLandscape(false); };
     gestureEvents.forEach(function (evt) {
       document.addEventListener(evt, gestureHandler, { passive: true, capture: true });
