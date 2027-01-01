@@ -1206,6 +1206,7 @@ function raySphereT(ox, oy, oz, dx, dy, dz, cx, cy, cz, r) {
   const lx = ox - cx, ly = oy - cy, lz = oz - cz;
   const b = lx * dx + ly * dy + lz * dz;
   const c = lx * lx + ly * ly + lz * lz - r * r;
+  if (c < 0) return 0.001;            // the shooter is inside the volume
   const disc = b * b - c;
   if (disc < 0) return -1;
   const t = -b - Math.sqrt(disc);
@@ -1227,7 +1228,8 @@ function rayBoxT(ox, oy, oz, dx, dy, dz, minx, miny, minz, maxx, maxy, maxz) {
     if (t2 < tmax) tmax = t2;
     if (tmin > tmax) return -1;
   }
-  return tmin > 0 ? tmin : -1;
+  if (tmin <= 0) return tmax > 0 ? 0.001 : -1;   // the shooter is inside the box
+  return tmin;
 }
 
 function shoot() {
