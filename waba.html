@@ -678,7 +678,7 @@ function prepCityModel(gltf, bucket) {
     if (o.material && o.material.clone) {
       o.material = o.material.clone();
       // night grade: dark, matte, never brighter than the street
-      if (o.material.color) o.material.color.multiplyScalar(0.4 + Math.random() * 0.2);
+      if (o.material.color) o.material.color.multiplyScalar(0.55 + Math.random() * 0.2);
       if ('roughness' in o.material) o.material.roughness = 0.95;
       if ('metalness' in o.material) o.material.metalness = 0.0;
     }
@@ -695,6 +695,9 @@ SKYLINE_MODELS.forEach(function (n) {
 
 function buildCity() {
   if (LITE || OFF.skyline) return;
+  for (let i = streetTemplates.length - 1; i >= 0; i--) {
+    if (streetTemplates[i].size.y < 0.4) streetTemplates.splice(i, 1);
+  }
   // the street: buildings on the far side of the pavement, facing in, a few tall
   // and many low, with gaps between them for side streets
   const ringCount = 24;
@@ -702,8 +705,8 @@ function buildCity() {
     const a = (i / ringCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.09;
     const t = streetTemplates[i % streetTemplates.length];
     const m = t.scene.clone(true);
-    const targetH = 9 + Math.random() * Math.random() * 30;
-    const sc = targetH / Math.max(0.2, t.size.y);
+    const targetH = Math.min(26, 9 + Math.random() * Math.random() * 30);
+    const sc = Math.min(16, targetH / Math.max(0.6, t.size.y));
     m.scale.setScalar(sc);
     const r = 30 + Math.random() * 6;
     m.position.set(Math.sin(a) * r, -t.minY * sc, Math.cos(a) * r);
@@ -715,8 +718,8 @@ function buildCity() {
     const a = (i / 40) * Math.PI * 2 + Math.random() * 0.1;
     const t = skylineTemplates[i % skylineTemplates.length];
     const m = t.scene.clone(true);
-    const targetH = 12 + Math.random() * 26;
-    const sc = targetH / Math.max(0.2, t.size.y);
+    const targetH = Math.min(30, 12 + Math.random() * 26);
+    const sc = Math.min(14, targetH / Math.max(0.5, t.size.y));
     m.scale.setScalar(sc);
     const r = 48 + Math.random() * 18;
     m.position.set(Math.sin(a) * r, -t.minY * sc, Math.cos(a) * r);
