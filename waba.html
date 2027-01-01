@@ -332,6 +332,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRoles, ROLES } from './roles.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm';
 
+const QS = new URLSearchParams(location.search);
+const LITE = QS.has('lite');
+// per-item switches, so the cost of each atmosphere piece can be measured alone
+const OFF = {
+  sky: QS.has('nosky'),
+  ground: QS.has('noground'),
+  facade: QS.has('nofacade'),
+  pools: QS.has('nopools'),
+  skyline: QS.has('noskyline'),
+  fog: QS.has('nofog')
+};
+
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
 const hudEl = $('hud');
@@ -394,17 +406,6 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 // ?lite=1 renders the world the way it looked before the atmosphere pass, so the
 // cost of that pass can be measured on the same device in the same session
-const QS = new URLSearchParams(location.search);
-const LITE = QS.has('lite');
-// per-item switches, so the cost of each atmosphere piece can be measured alone
-const OFF = {
-  sky: QS.has('nosky'),
-  ground: QS.has('noground'),
-  facade: QS.has('nofacade'),
-  pools: QS.has('nopools'),
-  skyline: QS.has('noskyline'),
-  fog: QS.has('nofog')
-};
 scene.background = new THREE.Color(LITE ? 0x101317 : 0x0a0d12);
 // the horizon colour is what the fog is, so the far buildings dissolve into it
 const HORIZON = 0x35322c;
