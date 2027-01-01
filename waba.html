@@ -465,13 +465,13 @@ scene.add(hemi);
 const dirLight = new THREE.DirectionalLight(0xe8e1ce, 2.6);
 dirLight.position.set(-8, 16, 8);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(1024, 1024);
-dirLight.shadow.camera.left = -24;
-dirLight.shadow.camera.right = 24;
-dirLight.shadow.camera.top = 24;
-dirLight.shadow.camera.bottom = -24;
+dirLight.shadow.mapSize.set(512, 512);
+dirLight.shadow.camera.left = -16;
+dirLight.shadow.camera.right = 16;
+dirLight.shadow.camera.top = 16;
+dirLight.shadow.camera.bottom = -16;
 dirLight.shadow.camera.near = 1;
-dirLight.shadow.camera.far = 80;
+dirLight.shadow.camera.far = 60;
 dirLight.shadow.bias = -0.0016;
 scene.add(dirLight);
 scene.add(dirLight.target);
@@ -700,7 +700,7 @@ function buildCity() {
   }
   // the street: buildings on the far side of the pavement, facing in, a few tall
   // and many low, with gaps between them for side streets
-  const ringCount = 24;
+  const ringCount = 14;
   for (let i = 0; i < ringCount && streetTemplates.length; i++) {
     const a = (i / ringCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.09;
     const t = streetTemplates[i % streetTemplates.length];
