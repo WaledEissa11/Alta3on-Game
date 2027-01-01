@@ -1988,7 +1988,7 @@ function renderRoster() {
     row.style.color = '#' + colourFor(ci, p.color).toString(16).padStart(6, '0');
     rosterEl.appendChild(row);
   }
-  if (rolesMgr) { rolesMgr.setRoster(rolesRosterIds()); updateRoleUI(); }
+  if (rolesMgr) updateRoleUI();
   syncAvatars();
 }
 
@@ -2205,6 +2205,7 @@ let rolesMgr = null;
 let rolesRound = 0;
 let rolesWaveStart = 0;
 let roundResult = null;
+let rolesFrozenIds = [];
 const downedRemotes = new Set();
 
 function rolesRosterIds() {
@@ -2319,9 +2320,11 @@ function rolesStartRound(n) {
   rolesRound = n;
   rolesWaveStart = state.wave;
   if (state.mode === 'dead') reviveLocal();
-  const ids = rolesRosterIds();
-  rolesMgr.setRoster(ids);
-  rolesMgr.startRound(n, ids);
+  // snapshot the roster for the whole round: a player who joins mid-round has no
+  // role until the next round starts, and never changes anyone else's
+  rolesFrozenIds = rolesRosterIds();
+  rolesMgr.setRoster(rolesFrozenIds);
+  rolesMgr.startRound(n, rolesFrozenIds);
   updateRoleUI();
 }
 
@@ -2350,6 +2353,7 @@ function rolesTeardown() {
   rolesRound = 0;
   rolesWaveStart = 0;
   roundResult = null;
+  rolesFrozenIds = [];
   downedRemotes.clear();
   if (roleChipEl) roleChipEl.textContent = '';
   if (abilityEl) abilityEl.classList.remove('show');
