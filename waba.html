@@ -819,17 +819,13 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
   const holder = new THREE.Group();
   model.position.set(-mid.x, -mid.y, -mid.z);
   holder.add(model);
-  holder.rotation.y = Math.PI / 2 + 0.22;   // muzzle away, turned a little inward
+  holder.rotation.y = Math.PI / 2 + 0.55;   // muzzle away, turned inward so the side and rail read
   const longest = Math.max(size.x, size.z, 0.001);
   const sc = (halfW * 0.95) / longest;
   holder.scale.setScalar(sc);
   gun.add(holder);
   muzzleFlash.position.set(0, size.y * 0.06 * sc, -longest * 0.5 * sc);
   vmReady = true;
-  setTimeout(function () {
-    const b = new THREE.Box3().setFromObject(gun);
-    document.title = 'DBG ' + JSON.stringify({ sx: +size.x.toFixed(2), sy: +size.y.toFixed(2), sz: +size.z.toFixed(2), sc: +sc.toFixed(3), ry: +holder.rotation.y.toFixed(2), bx: +(b.max.x - b.min.x).toFixed(2), bz: +(b.max.z - b.min.z).toFixed(2), by: +(b.max.y - b.min.y).toFixed(2) });
-  }, 800);
 }, undefined, function () {});// ===================== State / Player =====================
 const player = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0 };
 const state = {
@@ -1969,6 +1965,7 @@ function beginGame() {
   hudEl.classList.add('show');
   state.mode = 'playing';
   state.paused = false;
+  doctorRevivesLeft = 2;
   resetGame();
   enterLandscape();
   last = performance.now();
@@ -2712,7 +2709,7 @@ function abilityTargetId() {
     return null;
   }
   if (role === ROLES.DOCTOR) {
-    if (!st || st.doctorRevives <= 0) return null;
+    if (doctorRevivesLeft <= 0) return null;
     const it = downedRemotes.values().next();
     return (it && !it.done) ? it.value : null;
   }
@@ -2722,6 +2719,8 @@ function abilityTargetId() {
 
 // ===== Traitor: sabotage, the clue it leaves, and kills on teammates =====
 let traitorSabotageLeft = 0;
+// the doctor's two revives are for the whole game, not per round
+let doctorRevivesLeft = 2;
 let traitorKills = [];
 let lightsT = 0;
 let sabotageMark = null;
@@ -2873,7 +2872,7 @@ function updateRoleUI() {
   const st = rolesMgr.getAbilityState() || {};
   let extra = '';
   if (role === ROLES.SHERIFF) extra = ' — طلقة ' + toAr(st.sheriffShot || 0);
-  if (role === ROLES.DOCTOR) extra = ' — إنعاش ' + toAr(st.doctorRevives || 0);
+  if (role === ROLES.DOCTOR) extra = ' — إنعاش ' + toAr(doctorRevivesLeft);
   if (role === ROLES.TRAITOR) extra = ' — تخريب ' + toAr(traitorSabotageLeft);
   roleChipEl.innerHTML = t ? ('<b>' + t.name + '</b>' + extra) : '';
   const target = abilityTargetId();
@@ -3030,7 +3029,10 @@ if (abilityEl) {
     const target = abilityEl.dataset.target;
     if (!target) return;
     if (target === 'sabotage') doSabotage();
-    else rolesMgr.useAbility(target);
+    else {
+      if (rolesMgr.getMyRole() === ROLES.DOCTOR) doctorRevivesLeft = Math.max(0, doctorRevivesLeft - 1);
+      rolesMgr.useAbility(target);
+    }
     updateRoleUI();
   });
 }
