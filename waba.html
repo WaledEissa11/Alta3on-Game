@@ -1728,7 +1728,7 @@ const SUPABASE_URL = 'https://lilgmxaqboktonshqddd.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxpbGdteGFxYm9rdG9uc2hxZGRkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0MDY3MTksImV4cCI6MjExMzk4MjcxOX0.ygWq08ADGr3OiFSk7a5jWbB3X1Drjxi3y_Y7lavPL70';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_MAX = 4;
-const PLAYER_COLORS = [0x8fb2d9, 0xd9a05b, 0x8fd99a, 0xd98fb2];
+const PLAYER_COLORS = [0x6e8095, 0x8a7458, 0x7a7488, 0x8a727e];
 
 // A player's colour: the one they published in the presence payload when there is
 // one, otherwise the slot colour, so the roster stays the same for old and new peers.
@@ -2079,15 +2079,24 @@ async function joinRoom(code, name) {
     .on('presence', { event: 'sync' }, function () {
       renderRoster();
       if (netJoined) reconcileSlot();
+      rolesHostSync();
       if (!firstSyncDone) { firstSyncDone = true; if (firstSyncResolve) firstSyncResolve(); }
     })
-    .on('presence', { event: 'join' }, function () { renderRoster(); if (netJoined) reconcileSlot(); })
+    .on('presence', { event: 'join' }, function () { renderRoster(); if (netJoined) reconcileSlot(); rolesHostSync(); })
     .on('presence', { event: 'leave' }, function (msg) {
       if (msg && msg.key) dropRemote(msg.key);
       renderRoster();
+      rolesHostSync();
     })
     .on('broadcast', { event: 'pos' }, function (msg) { if (msg) onRemotePos(msg.payload); })
-    .on('broadcast', { event: 'roles' }, function (msg) { if (rolesMgr && msg && msg.payload) rolesMgr.handleBroadcast(msg.payload); })
+    .on('broadcast', { event: 'roles' }, function (msg) {
+      if (!rolesMgr || !msg || !msg.payload) return;
+      const pr = Number(msg.payload.round);
+      // a roles action from a newer round is adopted, not thrown away
+      if (isFinite(pr) && pr > rolesRound) rolesAdoptRound({ round: pr, roster: rolesFrozenIds });
+      rolesMgr.handleBroadcast(msg.payload);
+    })
+    .on('broadcast', { event: 'roles_round' }, function (msg) { if (msg && msg.payload) rolesAdoptRound(msg.payload); })
     .on('broadcast', { event: 'downed' }, function (msg) {
       const id = msg && msg.payload && msg.payload.id;
       if (!id || !rolesMgr) return;
@@ -2206,7 +2215,55 @@ let rolesRound = 0;
 let rolesWaveStart = 0;
 let roundResult = null;
 let rolesFrozenIds = [];
+let rolesSpectating = false;
 const downedRemotes = new Set();
+
+// One round clock for the room. The host is the lowest player id by string sort;
+// if the host leaves, the next lowest takes over and re-syncs everyone.
+function rolesPresenceIds() {
+  const list = presenceList();
+  const ids = [];
+  for (let i = 0; i < list.length; i++) ids.push(list[i].key);
+  ids.sort();
+  return ids;
+}
+
+function rolesHostId() {
+  const ids = rolesPresenceIds();
+  return ids.length ? ids[0] : null;
+}
+
+function rolesIsHost() {
+  return !!myId && rolesHostId() === myId;
+}
+
+function rolesBroadcastRoundStart() {
+  if (!channel || !rolesMgr) return;
+  try {
+    channel.send({ type: 'broadcast', event: 'roles_round', payload: { round: rolesRound, roster: rolesFrozenIds.slice(), host: myId } });
+  } catch (e) {}
+}
+
+function rolesHostSync() {
+  if (!rolesMgr || !channel) return;
+  if (rolesIsHost()) rolesBroadcastRoundStart();
+}
+
+function rolesAdoptRound(payload) {
+  if (!rolesMgr || !payload) return;
+  const r = Number(payload.round);
+  if (!isFinite(r)) return;
+  const roster = Array.isArray(payload.roster) ? payload.roster.slice() : [];
+  if (r < rolesRound) return;
+  if (r === rolesRound && !rolesSpectating) return;
+  rolesRound = r;
+  rolesFrozenIds = roster;
+  rolesMgr.setRoster(rolesFrozenIds);
+  rolesMgr.startRound(r, rolesFrozenIds);
+  // anyone the round roster does not name sits this round out and plays from the next
+  rolesSpectating = roster.indexOf(myId) === -1;
+  updateRoleUI();
+}
 
 function rolesRosterIds() {
   const list = presenceList();
@@ -2217,6 +2274,7 @@ function rolesRosterIds() {
 
 function abilityTargetId() {
   if (!rolesMgr) return null;
+  if (rolesSpectating) return null;
   const role = rolesMgr.getMyRole();
   const st = rolesMgr.getAbilityState();
   if (role === ROLES.SHERIFF) {
@@ -2247,7 +2305,7 @@ function updateRoleUI() {
     abilityEl.classList.remove('show');
     return;
   }
-  const role = rolesMgr.getMyRole();
+  const role = rolesSpectating ? null : rolesMgr.getMyRole();
   const t = ROLE_TEXT[role];
   const st = rolesMgr.getAbilityState() || {};
   let extra = '';
@@ -2293,7 +2351,7 @@ function showRoundEnd(payload) {
   setTimeout(function () {
     roundEndEl.classList.remove('show');
     roundResult = null;
-    if (rolesMgr && (state.mode === 'playing' || state.mode === 'dead')) rolesStartRound(rolesRound + 1);
+    if (rolesMgr && rolesIsHost() && (state.mode === 'playing' || state.mode === 'dead')) rolesStartRound(rolesRound + 1);
   }, 5000);
 }
 
@@ -2325,6 +2383,8 @@ function rolesStartRound(n) {
   rolesFrozenIds = rolesRosterIds();
   rolesMgr.setRoster(rolesFrozenIds);
   rolesMgr.startRound(n, rolesFrozenIds);
+  rolesSpectating = rolesFrozenIds.indexOf(myId) === -1;
+  if (rolesIsHost()) rolesBroadcastRoundStart();
   updateRoleUI();
 }
 
@@ -2354,6 +2414,7 @@ function rolesTeardown() {
   rolesWaveStart = 0;
   roundResult = null;
   rolesFrozenIds = [];
+  rolesSpectating = false;
   downedRemotes.clear();
   if (roleChipEl) roleChipEl.textContent = '';
   if (abilityEl) abilityEl.classList.remove('show');
