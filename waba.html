@@ -784,7 +784,7 @@ muzzleFlash.visible = false;
 gun.add(muzzleFlash);
 
 const VM_DIST = 1;
-const vmBase = { x: 0.34, y: -0.36, z: -VM_DIST, rx: 0.06, ry: 0.22, rz: -0.03 };
+const vmBase = { x: 0.34, y: -0.36, z: -0.95, rx: 0.05, ry: 0.3, rz: -0.04 };
 let vmReady = false;
 
 function vmPlace() {
@@ -793,8 +793,8 @@ function vmPlace() {
   const halfW = halfH * aspect;
   vmCamera.aspect = aspect;
   vmCamera.updateProjectionMatrix();
-  vmBase.x = halfW * 0.42;
-  vmBase.y = -halfH * 0.5;
+  vmBase.x = halfW * 0.3;
+  vmBase.y = -halfH * 0.42;
   gun.position.set(vmBase.x, vmBase.y, vmBase.z);
   gun.rotation.set(vmBase.rx, vmBase.ry, vmBase.rz);
 }
@@ -814,10 +814,14 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
   });
   const halfH = Math.tan((vmCamera.fov * Math.PI / 180) / 2) * VM_DIST;
   const halfW = halfH * (window.innerWidth / Math.max(1, window.innerHeight));
+  // the model's barrel runs along X; turn it so the muzzle points away from the
+  // camera and the player sees the side and the top rail
+  model.rotation.y = -Math.PI / 2;
   const longest = Math.max(size.x, size.z, 0.001);
-  model.scale.setScalar((halfW * 1.05) / longest);
+  const sc = (halfW * 0.85) / longest;
+  model.scale.setScalar(sc);
   gun.add(model);
-  muzzleFlash.position.set(0, size.y * 0.06, -longest * 0.5 * ((halfW * 1.05) / longest));
+  muzzleFlash.position.set(0, size.y * 0.06 * sc, -longest * 0.5 * sc);
   vmReady = true;
 }, undefined, function () {});// ===================== State / Player =====================
 const player = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0 };
