@@ -103,6 +103,24 @@
   }
   #ability.show { display: block; }
   #ability:active { background: rgba(176,42,34,.4); }
+  #knownroles {
+    position: fixed; left: 12px; top: 96px; z-index: 11; display: none;
+    background: rgba(11,12,13,.82); border: 1px solid rgba(176,42,34,.5);
+    padding: 8px 10px; font-size: 11.5px; line-height: 1.7; color: #d9d4c6;
+    max-width: 46vw; pointer-events: none;
+  }
+  #knownroles.show { display: block; }
+  #knownroles b { display: block; color: #e0a03a; font-size: 11px; letter-spacing: .06em; margin-bottom: 3px; }
+  #feed {
+    position: fixed; left: 50%; top: 12%; transform: translateX(-50%); z-index: 12;
+    display: flex; flex-direction: column; gap: 4px; align-items: center; pointer-events: none;
+  }
+  .feedline {
+    background: rgba(11,12,13,.8); border-right: 2px solid #b02a22;
+    padding: 4px 10px; font-size: 12px; color: #e6e1d3;
+    animation: feedfade 6s ease-out forwards;
+  }
+  @keyframes feedfade { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
   #roundend h2, #reveal h2 { font-size: clamp(22px, 4.4vh, 32px); }
   #portrait {
     display: none; width: fit-content; margin: 0 auto 16px; padding: 6px 14px;
@@ -215,6 +233,8 @@
 </div>
 
 <button id="ability" type="button">استخدم القدرة</button>
+<div id="knownroles"></div>
+<div id="feed"></div>
 
 <div id="reveal" class="overlay">
   <div class="panel">
@@ -309,6 +329,8 @@ const deathEl = $('death');
 const deathHintEl = $('death-hint');
 const roleChipEl = $('role-chip');
 const abilityEl = $('ability');
+const knownEl = $('knownroles');
+const feedEl = $('feed');
 const revealEl = $('reveal');
 const revealRoundEl = $('reveal-round');
 const revealRoleEl = $('reveal-role');
@@ -1251,10 +1273,28 @@ function shoot() {
     else if (tb >= 0) { t = tb; head = false; }
     if (t >= 0 && t < bestT) { bestT = t; best = { z: zz, head: head, t: t }; }
   }
+  // a traitor's bullet hits teammates too, and it is meant to
+  if (rolesMgr && rolesMgr.getMyRole() === ROLES.TRAITOR) {
+    remotes.forEach(function (r) {
+      if (!r || typeof r.x !== 'number') return;
+      const th = raySphereT(ox, oy, oz, dx, dy, dz, r.x, HEAD_Y, r.z, HEAD_R);
+      const tb = rayBoxT(ox, oy, oz, dx, dy, dz, r.x - BODY_HW, BODY_MIN_Y, r.z - BODY_HD, r.x + BODY_HW, BODY_MAX_Y, r.z + BODY_HD);
+      let t = -1, head = false;
+      if (th >= 0 && (tb < 0 || th < tb)) { t = th; head = true; }
+      else if (tb >= 0) { t = tb; head = false; }
+      if (t >= 0 && t < bestT) { bestT = t; best = { player: r.id, head: head, t: t }; }
+    });
+  }
   if (!best) return;
 
-  const z = best.z;
   const hx = ox + dx * bestT, hy = oy + dy * bestT, hz = oz + dz * bestT;
+  if (best.player) {
+    crossHit(best.head);
+    showDamageNumber(hx, hy, hz, 'قتل', best.head);
+    traitorKill(best.player);
+    return;
+  }
+  const z = best.z;
 
   if (best.head) {
     crossHit(true);
@@ -1878,6 +1918,7 @@ function loop(now) {
   }
 
   updateRemotes(dt);
+  updateLightsOut(dt);
   updatePropCulling(dt);
   if (rolesMgr) rolesMgr.tick(dt);
   renderer.render(scene, camera);
@@ -2265,6 +2306,8 @@ async function joinRoom(code, name, creator) {
       rolesMgr.handleBroadcast(msg.payload);
     })
     .on('broadcast', { event: 'roles_round' }, function (msg) { if (msg && msg.payload) rolesAdoptRound(msg.payload); })
+    .on('broadcast', { event: 'sabotage' }, function (msg) { if (msg && msg.payload) applySabotage(msg.payload); })
+    .on('broadcast', { event: 'traitor_kill' }, function (msg) { if (msg && msg.payload) applyTraitorKill(msg.payload); })
     .on('broadcast', { event: 'downed' }, function (msg) {
       const id = msg && msg.payload && msg.payload.id;
       if (!id || !rolesMgr) return;
@@ -2473,7 +2516,149 @@ function abilityTargetId() {
     const it = downedRemotes.values().next();
     return (it && !it.done) ? it.value : null;
   }
+  if (role === ROLES.TRAITOR) return traitorSabotageLeft > 0 ? 'sabotage' : null;
   return null;
+}
+
+// ===== Traitor: sabotage, the clue it leaves, and kills on teammates =====
+let traitorSabotageLeft = 0;
+let traitorKills = [];
+let lightsT = 0;
+let sabotageMark = null;
+const LIGHT_BASE = {
+  hemi: hemi.intensity, dir: dirLight.intensity, player: playerLight.intensity,
+  fogNear: scene.fog.near, fogFar: scene.fog.far
+};
+
+function applyLightsOut() {
+  hemi.intensity = 0.30;
+  dirLight.intensity = 0.20;
+  playerLight.intensity = 5;
+  scene.fog.near = 3;
+  scene.fog.far = 15;
+  scene.background.setHex(0x05070a);
+}
+
+function restoreLights() {
+  hemi.intensity = LIGHT_BASE.hemi;
+  dirLight.intensity = LIGHT_BASE.dir;
+  playerLight.intensity = LIGHT_BASE.player;
+  scene.fog.near = LIGHT_BASE.fogNear;
+  scene.fog.far = LIGHT_BASE.fogFar;
+  scene.background.setHex(0x101317);
+}
+
+function updateLightsOut(dt) {
+  if (lightsT <= 0) return;
+  lightsT -= dt;
+  if (lightsT <= 0) {
+    lightsT = 0;
+    restoreLights();
+  }
+}
+
+function showFeed(text) {
+  if (!feedEl) return;
+  const el = document.createElement('div');
+  el.className = 'feedline';
+  el.textContent = text;
+  feedEl.appendChild(el);
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 6200);
+}
+
+function nameOfPlayer(id) {
+  const list = presenceList();
+  for (let i = 0; i < list.length; i++) if (list[i].key === id) return list[i].name;
+  return '';
+}
+
+// the sabotage leaves a mark on the ground where the saboteur stood
+function placeSabotageMark(x, z) {
+  if (!sabotageMark) {
+    const geo = new THREE.CircleGeometry(0.6, 20);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x8f1f18, transparent: true, opacity: 0.5, depthWrite: false });
+    sabotageMark = new THREE.Mesh(geo, mat);
+    sabotageMark.rotation.x = -Math.PI / 2;
+    sabotageMark.renderOrder = 2;
+    scene.add(sabotageMark);
+  }
+  sabotageMark.position.set(x, 0.02, z);
+  sabotageMark.visible = true;
+}
+
+function spawnFarZombie() {
+  if (!modelReady) return;
+  if (!spawnZombie()) return;
+  let far = null, fd = -1;
+  for (let i = 0; i < zombies.length; i++) {
+    const z = zombies[i];
+    if (!z.active || z.dying) continue;
+    const d = Math.hypot(z.group.position.x - player.x, z.group.position.z - player.z);
+    if (d > fd) { fd = d; far = z; }
+  }
+  if (!far) return;
+  const a = player.yaw + Math.PI + (Math.random() * 0.5 - 0.25);
+  const nx = player.x + Math.sin(a) * 26, nz = player.z + Math.cos(a) * 26;
+  if (Math.abs(nx) < 22.5 && Math.abs(nz) < 22.5 && !collides(nx, nz, 0.55)) {
+    far.group.position.set(nx, 0, nz);
+  }
+}
+
+function applySabotage(p) {
+  if (!p) return;
+  lightsT = 8;
+  applyLightsOut();
+  spawnFarZombie();
+  placeSabotageMark(p.x, p.z);
+  showFeed('الأنوار انطفت');
+}
+
+function doSabotage() {
+  if (!rolesMgr || traitorSabotageLeft <= 0 || !channel) return;
+  traitorSabotageLeft -= 1;
+  const payload = { id: myId, x: player.x, z: player.z, round: rolesRound };
+  try { channel.send({ type: 'broadcast', event: 'sabotage', payload: payload }); } catch (e) {}
+  applySabotage(payload);
+  updateRoleUI();
+}
+
+function applyTraitorKill(p) {
+  if (!p || !p.targetId) return;
+  if (traitorKills.indexOf(p.targetId) === -1) traitorKills.push(p.targetId);
+  if (p.targetId === myId && state.mode !== 'dead') {
+    die();
+    if (deathHintEl) deathHintEl.textContent = 'سقطت برصاصة، مش من الزومبي.';
+  }
+  const nm = nameOfPlayer(p.targetId) || 'لاعب';
+  showFeed(nm + ' سقط برصاصة');
+  updateRoleUI();
+}
+
+function traitorKill(id) {
+  if (!id || id === myId) return;
+  const payload = { targetId: id, by: myId, round: rolesRound };
+  try { channel.send({ type: 'broadcast', event: 'traitor_kill', payload: payload }); } catch (e) {}
+  applyTraitorKill(payload);
+}
+
+function updateKnownRoles() {
+  if (!knownEl || !rolesMgr) return;
+  const role = rolesMgr.getMyRole();
+  if (role !== ROLES.TRAITOR) {
+    knownEl.classList.remove('show');
+    knownEl.textContent = '';
+    return;
+  }
+  const known = rolesMgr.getKnownRoles();
+  const list = presenceList();
+  let html = '<b>الخاين — الفريق</b>';
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    const t = ROLE_TEXT[known.get(p.key)];
+    html += '<div>' + p.name + ' — ' + (t ? t.name : 'ناجٍ') + '</div>';
+  }
+  knownEl.innerHTML = html;
+  knownEl.classList.add('show');
 }
 
 function updateRoleUI() {
@@ -2489,10 +2674,12 @@ function updateRoleUI() {
   let extra = '';
   if (role === ROLES.SHERIFF) extra = ' — طلقة ' + toAr(st.sheriffShot || 0);
   if (role === ROLES.DOCTOR) extra = ' — إنعاش ' + toAr(st.doctorRevives || 0);
+  if (role === ROLES.TRAITOR) extra = ' — تخريب ' + toAr(traitorSabotageLeft);
   roleChipEl.innerHTML = t ? ('<b>' + t.name + '</b>' + extra) : '';
   const target = abilityTargetId();
   abilityEl.dataset.target = target || '';
   abilityEl.classList.toggle('show', !!target && state.mode === 'playing');
+  updateKnownRoles();
 }
 
 function showRoleReveal(payload) {
@@ -2521,7 +2708,9 @@ function showRoundEnd(payload) {
   if (roundResult || !roundEndEl) return;
   roundResult = payload || { winner: 'survivor', reason: 'waves_cleared' };
   roundEndTextEl.textContent = WIN_TEXT[roundResult.winner] || 'انتهت الجولة';
-  roundEndWhyEl.textContent = roundResult.reason === 'all_others_downed'
+  roundEndWhyEl.textContent = roundResult.reason === 'traitor_survived'
+    ? 'الخاين فضل حي وبعد سقط واحد بيده'
+    : roundResult.reason === 'all_others_downed'
     ? 'سقط كل الفريق'
     : (roundResult.reason === 'traitor_eliminated' || roundResult.reason === 'sheriff_judged_traitor' ? 'سقط الخاين' : 'خلصت موجات الجولة');
   roundEndEl.classList.add('show');
@@ -2545,6 +2734,8 @@ function onRoleEvent(evt, payload) {
     }
   } else if (evt === 'sheriff_judgment') {
     if (payload && payload.targetId === myId && state.mode !== 'dead') die();
+  } else if (evt === 'traitor_kill') {
+    applyTraitorKill(payload);
   } else if (evt === 'player_downed') {
     if (payload && payload.id && payload.id !== myId) downedRemotes.add(payload.id);
   }
@@ -2558,6 +2749,11 @@ function rolesStartRound(n) {
   if (state.mode === 'dead') reviveLocal();
   // snapshot the roster for the whole round: a player who joins mid-round has no
   // role until the next round starts, and never changes anyone else's
+  traitorKills = [];
+  traitorSabotageLeft = 1;
+  lightsT = 0;
+  restoreLights();
+  if (sabotageMark) sabotageMark.visible = false;
   rolesFrozenIds = rolesRosterIds();
   rolesMgr.setRoster(rolesFrozenIds);
   rolesMgr.startRound(n, rolesFrozenIds);
@@ -2568,6 +2764,11 @@ function rolesStartRound(n) {
 
 function rolesEndRoundByWaves() {
   if (!rolesMgr || roundResult) return;
+  // the traitor's own win: still standing, with a teammate downed by their hand
+  if (rolesMgr.getMyRole() === ROLES.TRAITOR && state.mode !== 'dead' && traitorKills.length > 0) {
+    showRoundEnd({ winner: 'traitor', reason: 'traitor_survived' });
+    return;
+  }
   showRoundEnd({ winner: 'survivor', reason: 'waves_cleared' });
 }
 
@@ -2606,7 +2807,8 @@ if (abilityEl) {
     if (!rolesMgr) return;
     const target = abilityEl.dataset.target;
     if (!target) return;
-    rolesMgr.useAbility(target);
+    if (target === 'sabotage') doSabotage();
+    else rolesMgr.useAbility(target);
     updateRoleUI();
   });
 }
