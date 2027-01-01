@@ -387,6 +387,9 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// one shadow pass from the moon, a tight camera around the player
+renderer.shadowMap.enabled = !QS.has('noshadow');
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 // ?lite=1 renders the world the way it looked before the atmosphere pass, so the
@@ -460,7 +463,17 @@ const hemi = new THREE.HemisphereLight(0xd8d2c0, 0x4a463e, 4.0);
 scene.add(hemi);
 const dirLight = new THREE.DirectionalLight(0xe8e1ce, 2.6);
 dirLight.position.set(-8, 16, 8);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.left = -24;
+dirLight.shadow.camera.right = 24;
+dirLight.shadow.camera.top = 24;
+dirLight.shadow.camera.bottom = -24;
+dirLight.shadow.camera.near = 1;
+dirLight.shadow.camera.far = 80;
+dirLight.shadow.bias = -0.0016;
 scene.add(dirLight);
+scene.add(dirLight.target);
 const playerLight = new THREE.PointLight(0xd9d2bf, 14, 24, 1.7);
 playerLight.position.set(0, 0.2, -0.2);
 camera.add(playerLight);
@@ -528,6 +541,7 @@ const groundMat = (LITE || OFF.ground)
   : new THREE.MeshLambertMaterial({ color: 0xb9bcc0, map: makeAsphaltTexture() });
 const ground = new THREE.Mesh(groundGeo, groundMat);
 ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
 scene.add(ground);
 
 const dummy = new THREE.Object3D();
@@ -613,46 +627,102 @@ function makeFacadeTexture() {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-const perimCount = 26;
-const perimMat = (LITE || OFF.facade)
-  ? new THREE.MeshLambertMaterial({ color: 0x272c31 })
-  : new THREE.MeshLambertMaterial({ color: 0xffffff, map: makeFacadeTexture() });
-const perimMesh = new THREE.InstancedMesh(obstGeo, perimMat, perimCount);
-const perimTones = [0x6a6c70, 0x2a2d33, 0x585b60, 0x1b1d22, 0x74716a, 0x3b3e44, 0x24262b, 0x4e5156];
-for (let i = 0; i < perimCount; i++) {
-  const a = (i / perimCount) * Math.PI * 2;
-  const r = 27.5;
-  // neighbouring heights jump, so the skyline has depth instead of a uniform band
-  const h = 2.6 + Math.random() * Math.random() * 13.5;
-  dummy.position.set(Math.sin(a) * r, h / 2, Math.cos(a) * r);
-  dummy.rotation.set(0, a, 0);
-  dummy.scale.set(3.4 + Math.random() * 2.2, h, 0.8 + Math.random() * 0.5);
-  dummy.updateMatrix();
-  perimMesh.setMatrixAt(i, dummy.matrix);
-  perimMesh.setColorAt(i, new THREE.Color(perimTones[(i * 3 + (Math.random() < 0.5 ? 0 : 1)) % perimTones.length]));
-}
-perimMesh.instanceMatrix.needsUpdate = true;
-if (perimMesh.instanceColor) perimMesh.instanceColor.needsUpdate = true;
-scene.add(perimMesh);
+// ===================== City =====================
+// Kenney City Kit (CC0): modelled buildings, a pavement and a kerb, instead of
+// generated boxes with painted windows.
+const paveGeo = new THREE.RingGeometry(25.6, 36, 72, 1);
+const paveMat = new THREE.MeshLambertMaterial({ color: 0x4a4a46 });
+const pave = new THREE.Mesh(paveGeo, paveMat);
+pave.rotation.x = -Math.PI / 2;
+pave.position.y = 0.06;
+pave.receiveShadow = true;
+scene.add(pave);
+const kerb = new THREE.Mesh(
+  new THREE.CylinderGeometry(25.6, 25.6, 0.24, 72, 1, true),
+  new THREE.MeshLambertMaterial({ color: 0x60605a, side: THREE.DoubleSide })
+);
+kerb.position.y = 0.12;
+kerb.receiveShadow = true;
+scene.add(kerb);
 
-// A distant skyline: cheap boxes far out, no collision, swallowed by the fog so
-// the city reads as carrying on past the playable edge.
-const skylineCount = 64;
-const skylineMat = new THREE.MeshLambertMaterial({ color: 0x2f2f31 });
-const skyline = new THREE.InstancedMesh(obstGeo, skylineMat, skylineCount);
-for (let i = 0; i < skylineCount; i++) {
-  const a = (i / skylineCount) * Math.PI * 2 + Math.random() * 0.05;
-  const r = 40 + Math.random() * 14;
-  const h = 8 + Math.random() * 22;
-  const w = 3 + Math.random() * 7;
-  dummy.position.set(Math.sin(a) * r, h / 2, Math.cos(a) * r);
-  dummy.rotation.set(0, a + (Math.random() - 0.5) * 0.3, 0);
-  dummy.scale.set(w, h, w * (0.6 + Math.random() * 0.7));
-  dummy.updateMatrix();
-  skyline.setMatrixAt(i, dummy.matrix);
+const STREET_MODELS = [
+  'building-a', 'building-b', 'building-c', 'building-d', 'building-e',
+  'building-f', 'building-g', 'building-h', 'building-i', 'building-j',
+  'building-k', 'building-l', 'building-m', 'building-n',
+  'building-skyscraper-a', 'building-skyscraper-b', 'building-skyscraper-c',
+  'building-skyscraper-d', 'building-skyscraper-e'
+];
+const SKYLINE_MODELS = [
+  'low-detail-building-a', 'low-detail-building-c', 'low-detail-building-e',
+  'low-detail-building-g', 'low-detail-building-i', 'low-detail-building-k',
+  'low-detail-building-m', 'low-detail-building-wide-a', 'low-detail-building-wide-b'
+];
+const cityLoader = new GLTFLoader();
+const streetTemplates = [];
+const skylineTemplates = [];
+let cityPending = STREET_MODELS.length + SKYLINE_MODELS.length;
+function cityDone() {
+  cityPending -= 1;
+  if (cityPending <= 0) buildCity();
 }
-skyline.instanceMatrix.needsUpdate = true;
-if (!LITE && !OFF.skyline) scene.add(skyline);
+function prepCityModel(gltf, bucket) {
+  const m = gltf.scene;
+  const box = new THREE.Box3().setFromObject(m);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  m.traverse(function (o) {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = false;
+    if (o.material && o.material.clone) {
+      o.material = o.material.clone();
+      // night grade: dark, matte, never brighter than the street
+      if (o.material.color) o.material.color.multiplyScalar(0.4 + Math.random() * 0.2);
+      if ('roughness' in o.material) o.material.roughness = 0.95;
+      if ('metalness' in o.material) o.material.metalness = 0.0;
+    }
+  });
+  bucket.push({ scene: m, size: size, minY: box.min.y });
+  cityDone();
+}
+STREET_MODELS.forEach(function (n) {
+  cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, streetTemplates); }, undefined, cityDone);
+});
+SKYLINE_MODELS.forEach(function (n) {
+  cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, skylineTemplates); }, undefined, cityDone);
+});
+
+function buildCity() {
+  if (LITE || OFF.skyline) return;
+  // the street: buildings on the far side of the pavement, facing in, a few tall
+  // and many low, with gaps between them for side streets
+  const ringCount = 24;
+  for (let i = 0; i < ringCount && streetTemplates.length; i++) {
+    const a = (i / ringCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.09;
+    const t = streetTemplates[i % streetTemplates.length];
+    const m = t.scene.clone(true);
+    const targetH = 9 + Math.random() * Math.random() * 30;
+    const sc = targetH / Math.max(0.2, t.size.y);
+    m.scale.setScalar(sc);
+    const r = 30 + Math.random() * 6;
+    m.position.set(Math.sin(a) * r, -t.minY * sc, Math.cos(a) * r);
+    m.rotation.y = a + Math.PI;
+    scene.add(m);
+  }
+  // the distance: low-detail blocks further out, swallowed by the fog
+  for (let i = 0; i < 40 && skylineTemplates.length; i++) {
+    const a = (i / 40) * Math.PI * 2 + Math.random() * 0.1;
+    const t = skylineTemplates[i % skylineTemplates.length];
+    const m = t.scene.clone(true);
+    const targetH = 12 + Math.random() * 26;
+    const sc = targetH / Math.max(0.2, t.size.y);
+    m.scale.setScalar(sc);
+    const r = 48 + Math.random() * 18;
+    m.position.set(Math.sin(a) * r, -t.minY * sc, Math.cos(a) * r);
+    m.rotation.y = a + Math.PI;
+    scene.add(m);
+  }
+}
 
 // Street lamps (visual poles + collision)
 const poleGeo = new THREE.BoxGeometry(0.08, 3.4, 0.08);
@@ -2273,6 +2343,11 @@ function loop(now) {
     camera.rotation.set(player.pitch, player.yaw + Math.sin(state.time * 0.15) * 0.06, 0);
   }
 
+  if (dirLight.shadow && renderer.shadowMap.enabled) {
+    dirLight.position.set(player.x - 10, 22, player.z + 10);
+    dirLight.target.position.set(player.x, 0, player.z);
+    dirLight.target.updateMatrixWorld();
+  }
   updateRemotes(dt);
   updateLightsOut(dt);
   updatePropCulling(dt);
@@ -3476,6 +3551,7 @@ function buildProps() {
         inst.setMatrixAt(i, local);
       }
       inst.instanceMatrix.needsUpdate = true;
+      inst.castShadow = true;
       // the cars came in fire-engine red: give each one a muted, slightly varied
       // tone and a rougher surface so they read as parked cars at night
       // nothing in the props should be lighter than the ground: barrels, barriers
