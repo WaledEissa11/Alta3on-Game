@@ -1883,8 +1883,14 @@ async function joinRoom(code, name) {
   channel = sb.channel('waba-room-' + code, {
     config: { broadcast: { self: false, ack: false }, presence: { key: myId } }
   });
+  let firstSyncDone = false;
+  let firstSyncResolve = null;
+  const firstSync = new Promise(function (res) { firstSyncResolve = res; });
   channel
-    .on('presence', { event: 'sync' }, function () { renderRoster(); })
+    .on('presence', { event: 'sync' }, function () {
+      renderRoster();
+      if (!firstSyncDone) { firstSyncDone = true; if (firstSyncResolve) firstSyncResolve(); }
+    })
     .on('presence', { event: 'join' }, function () { renderRoster(); })
     .on('presence', { event: 'leave' }, function (msg) {
       if (msg && msg.key) dropRemote(msg.key);
@@ -1908,13 +1914,19 @@ async function joinRoom(code, name) {
     return false;
   }
 
-  const others = presenceList().filter(function (p) { return p.key !== myId; }).length;
-  if (others >= ROOM_MAX) {
+  await Promise.race([firstSync, new Promise(function (res) { setTimeout(res, 1500); })]);
+
+  const peers = presenceList().filter(function (p) { return p.key !== myId; });
+  if (peers.length >= ROOM_MAX) {
     if (roomMsgEl) roomMsgEl.textContent = 'الغرفة مليانة (٤ لاعبين)';
     leaveRoom();
     return false;
   }
-  const slot = others;
+  const taken = {};
+  for (let i = 0; i < peers.length; i++) taken[peers[i].slot] = true;
+  let slot = 0;
+  while (taken[slot] && slot < ROOM_MAX) slot++;
+  if (slot >= ROOM_MAX) slot = peers.length % ROOM_MAX;
   netSlot = slotPos(slot);
   netJoined = true;
   try {
