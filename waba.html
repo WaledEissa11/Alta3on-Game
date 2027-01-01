@@ -284,6 +284,16 @@
   </div>
 </div>
 
+<div id="lobby" class="overlay">
+  <div class="panel">
+    <p class="dim" id="lobby-round"></p>
+    <h2>الغرفة <span id="lobby-code"></span></h2>
+    <div id="lobby-players" class="dim"></div>
+    <p class="dim" id="lobby-note"></p>
+    <button id="lobby-start" type="button">ابدأ الجولة</button>
+  </div>
+</div>
+
 <div id="pause" class="overlay">
   <div class="panel">
     <h2>توقف مؤقت</h2>
@@ -339,6 +349,12 @@ const roundEndEl = $('roundend');
 const roundEndTextEl = $('roundend-text');
 const roundEndWhyEl = $('roundend-why');
 const startEl = $('start');
+const lobbyEl = $('lobby');
+const lobbyCodeEl = $('lobby-code');
+const lobbyPlayersEl = $('lobby-players');
+const lobbyNoteEl = $('lobby-note');
+const lobbyRoundEl = $('lobby-round');
+const lobbyStartEl = $('lobby-start');
 const deathWaveEl = $('death-wave');
 const deathScoreEl = $('death-score');
 const controlsEl = $('controls');
@@ -1810,6 +1826,78 @@ document.addEventListener('pointerdown', () => {
 }, { passive: true });
 
 // ===================== Buttons =====================
+function lobbyNamesHtml() {
+  const list = presenceList();
+  let html = '';
+  for (let i = 0; i < list.length; i++) {
+    html += '<div>' + list[i].name + (list[i].key === myId ? ' (أنت)' : '') + (list[i].host ? ' — المضيف' : '') + '</div>';
+  }
+  return html || '<div>—</div>';
+}
+
+function lobbyRefresh() {
+  if (!lobbyEl || !lobbyOpen) return;
+  lobbyCodeEl.textContent = roomCode || '';
+  lobbyPlayersEl.innerHTML = lobbyNamesHtml();
+  const n = presenceList().length;
+  const host = rolesIsHost();
+  if (lobbyMode === 'waiting') {
+    lobbyRoundEl.textContent = 'الجولة شغالة';
+    lobbyNoteEl.textContent = 'بتتفرج — هتلعب من الجولة الجاية';
+    lobbyStartEl.style.display = 'none';
+    return;
+  }
+  lobbyRoundEl.textContent = 'الجولة ' + toAr(lobbyRound) + (lobbyLeft > 0 ? ' بعد ' + toAr(lobbyLeft) : '');
+  lobbyStartEl.style.display = host ? '' : 'none';
+  lobbyStartEl.disabled = n < 2;
+  if (!host) lobbyNoteEl.textContent = 'في انتظار المضيف…';
+  else if (n < 2) lobbyNoteEl.textContent = 'محتاج لاعب تاني على الأقل';
+  else lobbyNoteEl.textContent = lobbyLeft > 0 ? 'المضيف يقدر يبدأ بدري' : '';
+}
+
+function openLobby(mode, round, secs) {
+  lobbyOpen = true;
+  lobbyMode = mode;
+  if (round) lobbyRound = round;
+  if (lobbyTimer) { clearInterval(lobbyTimer); lobbyTimer = 0; }
+  lobbyLeft = secs || 0;
+  if (startEl) startEl.classList.remove('show');
+  if (lobbyEl) lobbyEl.classList.add('show');
+  lobbyRefresh();
+  if (lobbyLeft > 0) {
+    lobbyTimer = setInterval(function () {
+      lobbyLeft -= 1;
+      if (lobbyLeft <= 0) {
+        clearInterval(lobbyTimer);
+        lobbyTimer = 0;
+        if (rolesIsHost() && lobbyMode === 'between') lobbyBegin();
+      }
+      lobbyRefresh();
+    }, 1000);
+  }
+}
+
+function closeLobby() {
+  lobbyOpen = false;
+  if (lobbyTimer) { clearInterval(lobbyTimer); lobbyTimer = 0; }
+  if (lobbyEl) lobbyEl.classList.remove('show');
+}
+
+// the host opens the round for everyone: the roster is frozen here and travels
+// with the round broadcast, so every client plays the same round with the same
+// players
+function lobbyBegin() {
+  if (!lobbyOpen) return;
+  if (lobbyMode === 'initial' && presenceList().length < 2) return;
+  const roster = rolesRosterIds();
+  rolesRound = lobbyRound || 1;
+  rolesFrozenIds = roster.slice();
+  closeLobby();
+  if (rolesMgr) rolesMgr.setRoster(rolesFrozenIds);
+  rolesSpectating = rolesFrozenIds.indexOf(myId) === -1;
+  beginGame();
+}
+
 function beginGame() {
   initAudio();
   ensureAudioRunning();
@@ -1822,13 +1910,18 @@ function beginGame() {
   last = performance.now();
   startLoop();
   if (!isTouch) requestLock();
-  if (rolesMgr) rolesStartRound(1);
+  gameStarted = true;
+  if (rolesMgr) rolesStartRound(rolesRound || 1);
 }
 
 $('play').addEventListener('click', () => {
   if (!propsReady) return;
   leaveRoom();
   beginGame();
+});
+
+$('lobby-start').addEventListener('click', function () {
+  if (rolesIsHost()) lobbyBegin();
 });
 
 $('resume').addEventListener('click', () => {
@@ -2199,6 +2292,7 @@ function renderRoster() {
     rosterEl.appendChild(row);
   }
   if (rolesMgr) updateRoleUI();
+  if (lobbyOpen) lobbyRefresh();
   syncAvatars();
 }
 
@@ -2253,6 +2347,8 @@ function leaveRoom() {
   for (let i = 0; i < ids.length; i++) dropRemote(ids[i]);
   remotes.clear();
   netJoined = false;
+  gameStarted = false;
+  closeLobby();
   roomCode = '';
   netSlot = null;
   mySlot = -1;
@@ -2427,6 +2523,15 @@ let rolesMgr = null;
 let rolesRound = 0;
 let rolesWaveStart = 0;
 let roundResult = null;
+// a room waits in a lobby for the host to open round 1, and every round break is
+// a short lobby the host can cut short
+let lobbyOpen = false;
+let lobbyMode = 'initial';
+let lobbyRound = 1;
+let lobbyLeft = 0;
+let lobbyTimer = 0;
+let gameStarted = false;
+let reviveNotice = false;
 let rolesFrozenIds = [];
 let rolesSpectating = false;
 const downedRemotes = new Set();
@@ -2479,8 +2584,16 @@ function rolesAdoptRound(payload) {
   if (r < rolesRound) return;
   const same = roster.length === rolesFrozenIds.length && roster.every(function (v, i) { return v === rolesFrozenIds[i]; });
   if (r === rolesRound && !rolesSpectating && same) return;
+  const roundChanged = r !== rolesRound;
   rolesRound = r;
   rolesFrozenIds = roster;
+  // an adopting client measures the round from the wave it came in at, so the
+  // round is ROUND_WAVES long for it too
+  if (roundChanged) rolesWaveStart = state.wave;
+  if (!gameStarted) {
+    closeLobby();
+    beginGame();
+  }
   rolesMgr.setRoster(rolesFrozenIds);
   rolesMgr.startRound(r, rolesFrozenIds);
   // anyone the round roster does not name sits this round out and plays from the next
@@ -2689,8 +2802,18 @@ function showRoleReveal(payload) {
   const role = payload && payload.myRole;
   const t = ROLE_TEXT[role];
   revealRoundEl.textContent = 'الجولة ' + toAr((payload && payload.round) || 1);
-  revealRoleEl.textContent = t ? ('دورك: ' + t.name) : 'دورك: ناجٍ';
-  revealDescEl.textContent = t ? t.desc : '';
+  if (rolesSpectating) {
+    // a player the round roster does not name gets no role until the next round
+    revealRoleEl.textContent = 'بتتفرج';
+    revealDescEl.textContent = 'هتلعب من الجولة الجاية';
+  } else {
+    revealRoleEl.textContent = t ? ('دورك: ' + t.name) : 'دورك: ناجٍ';
+    revealDescEl.textContent = t ? t.desc : '';
+  }
+  if (reviveNotice) {
+    revealDescEl.textContent = (revealDescEl.textContent ? revealDescEl.textContent + ' — ' : '') + 'اتنعشت مع بداية الجولة';
+    reviveNotice = false;
+  }
   revealEl.classList.add('show');
   setTimeout(function () { revealEl.classList.remove('show'); }, 4000);
 }
@@ -2720,7 +2843,9 @@ function showRoundEnd(payload) {
   setTimeout(function () {
     roundEndEl.classList.remove('show');
     roundResult = null;
-    if (rolesMgr && rolesIsHost() && (state.mode === 'playing' || state.mode === 'dead')) rolesStartRound(rolesRound + 1);
+    if (!rolesMgr) return;
+    // every round break is a short lobby; the host can cut the countdown short
+    openLobby('between', rolesRound + 1, 10);
   }, 5000);
 }
 
@@ -2748,10 +2873,12 @@ function rolesStartRound(n) {
   if (!rolesMgr) return;
   rolesRound = n;
   rolesWaveStart = state.wave;
-  if (state.mode === 'dead') reviveLocal();
+  // a downed player comes back when the round starts, and hears about it
+  if (state.mode === 'dead') { reviveLocal(); reviveNotice = true; showFeed('اتنعشت مع بداية الجولة'); }
   // snapshot the roster for the whole round: a player who joins mid-round has no
   // role until the next round starts, and never changes anyone else's
   traitorKills = [];
+  downedRemotes.clear();
   traitorSabotageLeft = 1;
   lightsT = 0;
   restoreLights();
@@ -2851,7 +2978,7 @@ $('create').addEventListener('click', async function () {
   const ok = await joinRoom(roomCodeNew(), playerName(), true);
   if (ok) {
     try { localStorage.setItem('waba_name', playerName()); } catch (e) {}
-    beginGame();
+    openLobby('initial', 1, 0);
   }
 });
 
@@ -2865,7 +2992,7 @@ $('join').addEventListener('click', async function () {
   const ok = await joinRoom(raw, playerName());
   if (ok) {
     try { localStorage.setItem('waba_name', playerName()); } catch (e) {}
-    beginGame();
+    openLobby('waiting', 0, 0);
   }
 });
 
