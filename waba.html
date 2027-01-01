@@ -1687,7 +1687,9 @@ let roomCode = '';
 let netSlot = null;
 let netJoined = false;
 let sendAcc = 0;
+let rosterAcc = 0;
 const remotes = new Map();
+const lastSeen = {};
 const avatarPool = [];
 
 function makeAvatar(idx) {
@@ -1831,9 +1833,11 @@ function renderRoster() {
   }
   roomLineEl.textContent = 'الغرفة ' + roomCode;
   const list = presenceList();
+  const nowMs = performance.now();
   rosterEl.textContent = '';
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
+    if (p.key !== myId && lastSeen[p.key] && nowMs - lastSeen[p.key] > REMOTE_TIMEOUT) continue;
     const row = document.createElement('div');
     row.textContent = p.name + (p.key === myId ? ' (أنت)' : '');
     const ci = (p.slot >= 0 && p.slot < ROOM_MAX) ? p.slot : 0;
@@ -1878,6 +1882,7 @@ function onRemotePos(p) {
   r.tz = p.z;
   r.tyaw = (typeof p.y === 'number' ? p.y : r.tyaw);
   r.seen = performance.now();
+  lastSeen[p.id] = r.seen;
 }
 
 function leaveRoom() {
@@ -1894,6 +1899,8 @@ function leaveRoom() {
   netSlot = null;
   mySlot = -1;
   sendAcc = 0;
+  rosterAcc = 0;
+  for (const k in lastSeen) delete lastSeen[k];
   for (let i = 0; i < avatarPool.length; i++) {
     const av = avatarPool[i];
     av.group.visible = false;
@@ -1991,6 +1998,10 @@ function updateRemotes(dt) {
         } });
       } catch (e) {}
     }
+  }
+  if (netJoined) {
+    rosterAcc += dt;
+    if (rosterAcc >= 1) { rosterAcc = 0; renderRoster(); }
   }
   const now = performance.now();
   const list = Array.from(remotes.values());
