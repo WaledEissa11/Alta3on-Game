@@ -1842,12 +1842,12 @@ function lobbyRefresh() {
   const n = presenceList().length;
   const host = rolesIsHost();
   if (lobbyMode === 'waiting') {
-    lobbyRoundEl.textContent = 'الجولة شغالة';
+    lobbyRoundEl.textContent = '';
     lobbyNoteEl.textContent = 'بتتفرج — هتلعب من الجولة الجاية';
     lobbyStartEl.style.display = 'none';
     return;
   }
-  lobbyRoundEl.textContent = 'الجولة ' + toAr(lobbyRound) + (lobbyLeft > 0 ? ' بعد ' + toAr(lobbyLeft) : '');
+  lobbyRoundEl.textContent = host ? ('الجولة ' + toAr(lobbyRound) + (lobbyLeft > 0 ? ' بعد ' + toAr(lobbyLeft) : '')) : '';
   lobbyStartEl.style.display = host ? '' : 'none';
   lobbyStartEl.disabled = n < 2;
   if (!host) lobbyNoteEl.textContent = 'في انتظار المضيف…';
@@ -2873,8 +2873,16 @@ function rolesStartRound(n) {
   if (!rolesMgr) return;
   rolesRound = n;
   rolesWaveStart = state.wave;
-  // a downed player comes back when the round starts, and hears about it
-  if (state.mode === 'dead') { reviveLocal(); reviveNotice = true; showFeed('اتنعشت مع بداية الجولة'); }
+  closeLobby();
+  // a downed player comes back when the round starts, and hears about it.
+  // beginGame has already set the mode to playing, so the death panel is the
+  // reliable sign of who was down
+  const wasDown = state.mode === 'dead' || (deathEl && deathEl.classList.contains('show'));
+  if (wasDown) {
+    reviveLocal();
+    reviveNotice = true;
+    showFeed('اتنعشت مع بداية الجولة');
+  }
   // snapshot the roster for the whole round: a player who joins mid-round has no
   // role until the next round starts, and never changes anyone else's
   traitorKills = [];
@@ -2992,7 +3000,7 @@ $('join').addEventListener('click', async function () {
   const ok = await joinRoom(raw, playerName());
   if (ok) {
     try { localStorage.setItem('waba_name', playerName()); } catch (e) {}
-    openLobby('waiting', 0, 0);
+    openLobby('initial', 1, 0);
   }
 });
 
