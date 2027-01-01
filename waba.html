@@ -831,7 +831,7 @@ function spawnZombie() {
   let sx = 0, sz = 0, ok = false;
   for (let attempt = 0; attempt < 16; attempt++) {
     const spread = 0.85;
-    const a = player.yaw + (Math.random() * 2 - 1) * spread;
+    const a = player.yaw + Math.PI + (Math.random() * 2 - 1) * spread;
     const dist = attempt < 8 ? (13 + Math.random() * 9) : (10 + Math.random() * 3);
     sx = player.x + Math.sin(a) * dist;
     sz = player.z + Math.cos(a) * dist;
