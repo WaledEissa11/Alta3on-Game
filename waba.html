@@ -1985,6 +1985,10 @@ if (codeEl) {
   });
 }
 
+if (location.search.indexOf('debug') >= 0) {
+  window.__dbg = { zombies: zombies, state: state, player: player, shoot: shoot, camera: camera };
+}
+
 // ===================== Init =====================
 scene.updateMatrixWorld(true);
 updateHUD();
