@@ -438,51 +438,83 @@ for (let i = 0; i < lampAngles.length; i++) {
 }
 
 // ===================== Zombie model =====================
-// CC0 model by Quaternius, loaded from this repo so it is same-origin.
+// CC0 models by Quaternius, loaded from this repo so they are same-origin.
+// Two enemy templates; a spawn picks one deterministically so a wave is not clones.
 const ZOMBIE_HEIGHT = 1.62;
 const ZOMBIE_HEAD_Y = ZOMBIE_HEIGHT * 0.8;
 const ZOMBIE_POOL = 10;
 const zombies = [];
-let zombieTemplate = null;
-let zombieAtlas = null;
-let zombieClips = null;
-let zombieScale = 1;
-let zombieLift = 0;
-// the new model ships five clips under a Zombie prefix; map them to the names the game drives
+let modelReady = false;
+let spawnCounter = 0;
+
+// Both models carry a 32x32 palette atlas with no room for painted detail, so the
+// variety comes from recolouring the palette: greyer, paler, bloodier.
+const ZOMBIE_VARIANTS = [
+  { sat: 0.26, bri: 0.70, hue: 0, tint: 0x6f7462 },
+  { sat: 0.10, bri: 0.56, hue: 0, tint: 0x6b6e70 },
+  { sat: 0.30, bri: 0.84, hue: -10, tint: 0x81857a },
+  { sat: 0.46, bri: 0.50, hue: 8, tint: 0x5b4e44 }
+];
+
 const ZOMBIE_CLIP_ALIASES = {
-  ZombieIdle: 'Idle',
-  ZombieWalk: 'Walk',
-  ZombieRun: 'Run_Arms',
-  ZombieBite: 'Idle_Attack',
-  ZombieCrawl: 'Death'
+  ZombieIdle: 'Idle', ZombieWalk: 'Walk', ZombieRun: 'Run_Arms', ZombieBite: 'Idle_Attack', ZombieCrawl: 'Death',
+  Idle: 'Idle', Walk: 'Walk', Run: 'Run_Arms', Attack: 'Idle_Attack', Death: 'Death', HitRecieve: 'HitReact'
 };
 
-// One material, so one place to grade it: drain the palette and push it towards
-// a dead grey-green instead of the cheerful green it ships with.
-function deadenedTexture(src) {
+const ZOMBIE_TYPES = [
+  { key: 'a', url: 'models/zombie.glb', template: null, clips: null, scale: 1, lift: 0, mats: null, ready: false },
+  { key: 'b', url: 'models/zombie_b.glb', template: null, clips: null, scale: 1, lift: 0, mats: null, ready: false }
+];
+
+function variantTexture(src, v) {
   const img = src && src.image;
   if (!img || !img.width) return src;
   const c = document.createElement('canvas');
   c.width = img.width;
   c.height = img.height;
   const ctx = c.getContext('2d');
-  try { ctx.filter = 'saturate(0.28) brightness(0.72)'; } catch (e) {}
+  try { ctx.filter = 'saturate(' + v.sat + ') brightness(' + v.bri + ') hue-rotate(' + v.hue + 'deg)'; } catch (e) {}
   ctx.drawImage(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.flipY = src.flipY;
   tex.wrapS = src.wrapS;
   tex.wrapT = src.wrapT;
-  tex.magFilter = src.magFilter;
-  tex.minFilter = src.minFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
   return tex;
 }
-let modelReady = false;
 
-function zombieActionSet(mixer) {
+// The atlas cannot carry dirt, so the grime goes on the vertices: darker toward the
+// feet, hollowed at the eye band and the mouth, and scattered patches on the torso.
+function addGrime(geo) {
+  if (!geo || !geo.attributes || !geo.attributes.position || geo.attributes.color) return;
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox, pos = geo.attributes.position, n = pos.count;
+  const h = Math.max(bb.max.y - bb.min.y, 0.001);
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const t = (y - bb.min.y) / h;
+    let f = 0.50 + 0.50 * Math.min(1, t * 2.1);
+    if (t > 0.845 && t < 0.905) f *= 0.58;
+    if (t > 0.798 && t < 0.842) f *= 0.74;
+    const hsh = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
+    const r = hsh - Math.floor(hsh);
+    if (r > 0.74) f *= 0.84;
+    if (t > 0.22 && t < 0.62 && r < 0.10) f *= 0.80;
+    f = Math.max(0.22, Math.min(1, f));
+    col[i * 3] = f;
+    col[i * 3 + 1] = f;
+    col[i * 3 + 2] = f;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+function zombieActionSet(clips, mixer) {
   const out = {};
-  for (const name in zombieClips) out[name] = mixer.clipAction(zombieClips[name]);
+  for (const name in clips) out[name] = mixer.clipAction(clips[name]);
   return out;
 }
 
@@ -507,21 +539,38 @@ function playZombieAnim(holder, name, fade) {
   holder.current = next;
 }
 
+function detachZombieModel(z) {
+  if (!z.model) return;
+  z.group.remove(z.model);
+  z.model = null;
+  z.mixer = null;
+  z.actions = null;
+  z.current = null;
+  z.typeKey = null;
+}
+
 function attachZombieModel(z) {
-  if (!zombieTemplate || z.model) return;
-  const m = cloneSkinned(zombieTemplate);
+  let t = ZOMBIE_TYPES[z.typeIndex];
+  if (!t || !t.ready) t = ZOMBIE_TYPES[0].ready ? ZOMBIE_TYPES[0] : (ZOMBIE_TYPES[1].ready ? ZOMBIE_TYPES[1] : null);
+  if (!t) return;
+  if (z.model && z.typeKey === t.key) return;
+  detachZombieModel(z);
+  const m = cloneSkinned(t.template);
+  const mat = t.mats ? t.mats[z.variant % t.mats.length] : null;
   m.traverse(function (o) {
     if (o.isMesh) {
       o.userData = { zid: z.index, part: 'body' };
       o.frustumCulled = false;
+      if (mat) o.material = mat;
     }
   });
-  m.scale.setScalar(zombieScale);
-  m.position.y = zombieLift;
+  m.scale.setScalar(t.scale);
+  m.position.y = t.lift;
   z.group.add(m);
   z.model = m;
+  z.typeKey = t.key;
   z.mixer = new THREE.AnimationMixer(m);
-  z.actions = zombieActionSet(z.mixer);
+  z.actions = zombieActionSet(t.clips || {}, z.mixer);
   z.current = null;
   playZombieAnim(z, 'Walk', 0);
 }
@@ -533,6 +582,7 @@ function createZombieSlot(index) {
   scene.add(group);
   return {
     index: index, group: group, model: null, mixer: null, actions: null, current: null,
+    typeIndex: 0, typeKey: null, variant: 0,
     active: false, dying: false, deadT: 0,
     attackT: -1, attackCd: 0, attackHit: false, reactT: 0,
     hp: 2, speed: 1, damage: 11, phase: 0, stagger: 0, fast: false,
@@ -541,34 +591,39 @@ function createZombieSlot(index) {
 }
 for (let i = 0; i < ZOMBIE_POOL; i++) zombies.push(createZombieSlot(i));
 
-new GLTFLoader().load('models/zombie.glb', function (gltf) {
-  zombieTemplate = gltf.scene;
-  zombieTemplate.updateMatrixWorld(true);
-  zombieClips = {};
-  for (let i = 0; i < gltf.animations.length; i++) {
-    const clip = gltf.animations[i];
-    const raw = clip.name.split('|').pop();
-    zombieClips[ZOMBIE_CLIP_ALIASES[raw] || raw] = clip;
-  }
-  // the model arrives at its own scale; bring it to the height the game already uses
-  const zbox = new THREE.Box3().setFromObject(zombieTemplate);
-  const zh = Math.max(zbox.max.y - zbox.min.y, 0.001);
-  zombieScale = ZOMBIE_HEIGHT / zh;
-  zombieLift = -zbox.min.y * zombieScale;
-  zombieTemplate.traverse(function (o) {
-    if (o.isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
-      const src = o.material;
-      const map = (src && src.map) ? deadenedTexture(src.map) : null;
-      if (map) zombieAtlas = map;
-      o.material = new THREE.MeshLambertMaterial({ map: map, color: 0x6f7462 });
+ZOMBIE_TYPES.forEach(function (t) {
+  new GLTFLoader().load(t.url, function (gltf) {
+    t.template = gltf.scene;
+    t.template.updateMatrixWorld(true);
+    t.clips = {};
+    for (let i = 0; i < gltf.animations.length; i++) {
+      const clip = gltf.animations[i];
+      const raw = clip.name.split('|').pop();
+      const alias = ZOMBIE_CLIP_ALIASES[raw];
+      if (alias) t.clips[alias] = clip;
     }
-  });
-  modelReady = true;
-  for (let i = 0; i < zombies.length; i++) attachZombieModel(zombies[i]);
-}, undefined, function () {
-  modelReady = false;
+    const box = new THREE.Box3().setFromObject(t.template);
+    const hgt = Math.max(box.max.y - box.min.y, 0.001);
+    t.scale = ZOMBIE_HEIGHT / hgt;
+    t.lift = -box.min.y * t.scale;
+    let baseMap = null;
+    t.template.traverse(function (o) {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+        if (o.geometry) addGrime(o.geometry);
+        if (!baseMap && o.material && o.material.map) baseMap = o.material.map;
+      }
+    });
+    t.mats = [];
+    for (let v = 0; v < ZOMBIE_VARIANTS.length; v++) {
+      const cfg = ZOMBIE_VARIANTS[v];
+      const map = baseMap ? variantTexture(baseMap, cfg) : null;
+      t.mats.push(new THREE.MeshLambertMaterial({ map: map, color: cfg.tint, vertexColors: true }));
+    }
+    t.ready = true;
+    modelReady = ZOMBIE_TYPES.some(function (x) { return x.ready; });
+  }, undefined, function () { t.ready = false; });
 });
 
 // ===================== Human model =====================
@@ -1016,11 +1071,16 @@ function spawnZombie() {
   slot.limp = fast ? 0.15 + Math.random() * 0.25 : 0.45 + Math.random() * 0.55;
   slot.lean = fast ? 0.22 + Math.random() * 0.12 : 0.06 + Math.random() * 0.14;
 
+  // deterministic per spawn: alternate the two templates, rotate the palette variants
+  spawnCounter += 1;
+  slot.typeIndex = spawnCounter % ZOMBIE_TYPES.length;
+  slot.variant = (Math.floor(spawnCounter / ZOMBIE_TYPES.length) + wave) % ZOMBIE_VARIANTS.length;
   slot.reactT = 0;
   slot.group.position.set(sx, 0, sz);
   slot.group.rotation.set(0, Math.atan2(player.x - sx, player.z - sz), 0);
   slot.group.scale.set(1, 1, 1);
   slot.group.visible = true;
+  attachZombieModel(slot);
   if (slot.mixer) slot.mixer.stopAllAction();
   slot.current = null;
   playZombieAnim(slot, fast ? 'Run_Arms' : 'Walk', 0);
