@@ -2176,8 +2176,9 @@ function pickPropKind(w, d) {
   const long = Math.max(w, d), short = Math.min(w, d), ratio = long / short;
   if (ratio >= 1.45 && long >= 2.8) return 'car';
   if (ratio >= 1.45 && long >= 1.9) return Math.random() < 0.5 ? 'barrier_traffic' : 'barrier';
-  // big boxes go to a car or a barrier; crates stay small so they do not read as containers
-  if (long >= 2.4) return Math.random() < 0.5 ? 'car' : (Math.random() < 0.5 ? 'barrier_traffic' : 'barrier');
+  // big square boxes get a barrier, not a car: a car belongs on a long box, and the
+  // barriers are a tenth of the geometry
+  if (long >= 2.4) return Math.random() < 0.6 ? 'barrier_traffic' : 'barrier';
   if (long >= 1.75) return Math.random() < 0.55 ? 'crate' : 'barrel';
   return Math.random() < 0.7 ? 'barrel' : 'barrel_explosive';
 }
