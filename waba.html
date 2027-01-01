@@ -389,10 +389,13 @@ renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a0d12);
+// ?lite=1 renders the world the way it looked before the atmosphere pass, so the
+// cost of that pass can be measured on the same device in the same session
+const LITE = /[?&]lite=1/.test(location.search);
+scene.background = new THREE.Color(LITE ? 0x101317 : 0x0a0d12);
 // the horizon colour is what the fog is, so the far buildings dissolve into it
 const HORIZON = 0x35322c;
-scene.fog = new THREE.FogExp2(HORIZON, 0.034);
+scene.fog = LITE ? new THREE.Fog(0x14181c, 11, 50) : new THREE.FogExp2(HORIZON, 0.034);
 
 // Sky: one canvas texture on a dome. Gradient, faint stars, a moon with its glow.
 function makeSkyTexture() {
@@ -437,7 +440,7 @@ const skyDome = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ map: makeSkyTexture(), side: THREE.BackSide, fog: false, depthWrite: false })
 );
 skyDome.rotation.y = 0.7;
-scene.add(skyDome);
+if (!LITE) scene.add(skyDome);
 
 const camera = new THREE.PerspectiveCamera(74, window.innerWidth / Math.max(1, window.innerHeight), 0.08, 60);
 camera.rotation.order = 'YXZ';
@@ -510,7 +513,9 @@ function makeAsphaltTexture() {
   t.anisotropy = 4;
   return t;
 }
-const groundMat = new THREE.MeshLambertMaterial({ color: 0xb9bcc0, map: makeAsphaltTexture() });
+const groundMat = LITE
+  ? new THREE.MeshLambertMaterial({ color: 0x393e46 })
+  : new THREE.MeshLambertMaterial({ color: 0xb9bcc0, map: makeAsphaltTexture() });
 const ground = new THREE.Mesh(groundGeo, groundMat);
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
@@ -599,19 +604,22 @@ function makeFacadeTexture() {
   return t;
 }
 const perimCount = 26;
-const perimMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: makeFacadeTexture() });
+const perimMat = LITE
+  ? new THREE.MeshLambertMaterial({ color: 0x272c31 })
+  : new THREE.MeshLambertMaterial({ color: 0xffffff, map: makeFacadeTexture() });
 const perimMesh = new THREE.InstancedMesh(obstGeo, perimMat, perimCount);
-const perimTones = [0x6a6c70, 0x585b60, 0x74716a, 0x4e5156, 0x615d57];
+const perimTones = [0x6a6c70, 0x2a2d33, 0x585b60, 0x1b1d22, 0x74716a, 0x3b3e44, 0x24262b, 0x4e5156];
 for (let i = 0; i < perimCount; i++) {
   const a = (i / perimCount) * Math.PI * 2;
   const r = 27.5;
-  const h = 3.4 + Math.random() * 8.6;
+  // neighbouring heights jump, so the skyline has depth instead of a uniform band
+  const h = 2.6 + Math.random() * Math.random() * 13.5;
   dummy.position.set(Math.sin(a) * r, h / 2, Math.cos(a) * r);
   dummy.rotation.set(0, a, 0);
   dummy.scale.set(3.4 + Math.random() * 2.2, h, 0.8 + Math.random() * 0.5);
   dummy.updateMatrix();
   perimMesh.setMatrixAt(i, dummy.matrix);
-  perimMesh.setColorAt(i, new THREE.Color(perimTones[i % perimTones.length]));
+  perimMesh.setColorAt(i, new THREE.Color(perimTones[(i * 3 + (Math.random() < 0.5 ? 0 : 1)) % perimTones.length]));
 }
 perimMesh.instanceMatrix.needsUpdate = true;
 if (perimMesh.instanceColor) perimMesh.instanceColor.needsUpdate = true;
@@ -634,7 +642,7 @@ for (let i = 0; i < skylineCount; i++) {
   skyline.setMatrixAt(i, dummy.matrix);
 }
 skyline.instanceMatrix.needsUpdate = true;
-scene.add(skyline);
+if (!LITE) scene.add(skyline);
 
 // Street lamps (visual poles + collision)
 const poleGeo = new THREE.BoxGeometry(0.08, 3.4, 0.08);
@@ -674,10 +682,12 @@ for (let i = 0; i < lampAngles.length; i++) {
   const lamp = new THREE.Mesh(lampGeo, lampMat);
   lamp.position.set(x, 3.45, z);
   scene.add(lamp);
-  const pool = new THREE.Mesh(poolGeo, poolMat);
-  pool.position.set(x, 0.02, z);
-  pool.rotation.x = -Math.PI / 2;
-  scene.add(pool);
+  if (!LITE) {
+    const pool = new THREE.Mesh(poolGeo, poolMat);
+    pool.position.set(x, 0.02, z);
+    pool.rotation.x = -Math.PI / 2;
+    scene.add(pool);
+  }
   obstacles.push({ x, z, hx: 0.12, hz: 0.12 });
 }
 
@@ -3458,6 +3468,22 @@ function buildProps() {
       inst.instanceMatrix.needsUpdate = true;
       // the cars came in fire-engine red: give each one a muted, slightly varied
       // tone and a rougher surface so they read as parked cars at night
+      // nothing in the props should be lighter than the ground: barrels, barriers
+      // and crates get their own dirty tone, the map stays so markings survive
+      const propTones = {
+        barrel: 0x39424a,
+        barrel_explosive: 0x5c3026,
+        barrier: 0x4a4a45,
+        barrier_traffic: 0x40382f,
+        crate: 0x4a3f33
+      };
+      if (type !== 'car' && propTones[type] !== undefined) {
+        const base = inst.material;
+        const mat = base && base.clone ? base.clone() : new THREE.MeshLambertMaterial();
+        if (mat.color) mat.color.set(propTones[type]);
+        if ('roughness' in mat) mat.roughness = 0.95;
+        inst.material = mat;
+      }
       if (type === 'car') {
         const carTones = [0x5a2b26, 0x2f3235, 0x3d4433, 0x4b3529, 0x4a4c4e];
         for (let ci = 0; ci < items.length; ci++) {
