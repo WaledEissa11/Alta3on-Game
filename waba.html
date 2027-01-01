@@ -391,11 +391,21 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 // ?lite=1 renders the world the way it looked before the atmosphere pass, so the
 // cost of that pass can be measured on the same device in the same session
-const LITE = /[?&]lite=1/.test(location.search);
+const QS = new URLSearchParams(location.search);
+const LITE = QS.has('lite');
+// per-item switches, so the cost of each atmosphere piece can be measured alone
+const OFF = {
+  sky: QS.has('nosky'),
+  ground: QS.has('noground'),
+  facade: QS.has('nofacade'),
+  pools: QS.has('nopools'),
+  skyline: QS.has('noskyline'),
+  fog: QS.has('nofog')
+};
 scene.background = new THREE.Color(LITE ? 0x101317 : 0x0a0d12);
 // the horizon colour is what the fog is, so the far buildings dissolve into it
 const HORIZON = 0x35322c;
-scene.fog = LITE ? new THREE.Fog(0x14181c, 11, 50) : new THREE.FogExp2(HORIZON, 0.034);
+scene.fog = (LITE || OFF.fog) ? new THREE.Fog(0x14181c, 11, 50) : new THREE.FogExp2(HORIZON, 0.034);
 
 // Sky: one canvas texture on a dome. Gradient, faint stars, a moon with its glow.
 function makeSkyTexture() {
@@ -440,7 +450,7 @@ const skyDome = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ map: makeSkyTexture(), side: THREE.BackSide, fog: false, depthWrite: false })
 );
 skyDome.rotation.y = 0.7;
-if (!LITE) scene.add(skyDome);
+if (!LITE && !OFF.sky) scene.add(skyDome);
 
 const camera = new THREE.PerspectiveCamera(74, window.innerWidth / Math.max(1, window.innerHeight), 0.08, 60);
 camera.rotation.order = 'YXZ';
@@ -513,7 +523,7 @@ function makeAsphaltTexture() {
   t.anisotropy = 4;
   return t;
 }
-const groundMat = LITE
+const groundMat = (LITE || OFF.ground)
   ? new THREE.MeshLambertMaterial({ color: 0x393e46 })
   : new THREE.MeshLambertMaterial({ color: 0xb9bcc0, map: makeAsphaltTexture() });
 const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -604,7 +614,7 @@ function makeFacadeTexture() {
   return t;
 }
 const perimCount = 26;
-const perimMat = LITE
+const perimMat = (LITE || OFF.facade)
   ? new THREE.MeshLambertMaterial({ color: 0x272c31 })
   : new THREE.MeshLambertMaterial({ color: 0xffffff, map: makeFacadeTexture() });
 const perimMesh = new THREE.InstancedMesh(obstGeo, perimMat, perimCount);
@@ -642,7 +652,7 @@ for (let i = 0; i < skylineCount; i++) {
   skyline.setMatrixAt(i, dummy.matrix);
 }
 skyline.instanceMatrix.needsUpdate = true;
-if (!LITE) scene.add(skyline);
+if (!LITE && !OFF.skyline) scene.add(skyline);
 
 // Street lamps (visual poles + collision)
 const poleGeo = new THREE.BoxGeometry(0.08, 3.4, 0.08);
@@ -682,7 +692,7 @@ for (let i = 0; i < lampAngles.length; i++) {
   const lamp = new THREE.Mesh(lampGeo, lampMat);
   lamp.position.set(x, 3.45, z);
   scene.add(lamp);
-  if (!LITE) {
+  if (!LITE && !OFF.pools) {
     const pool = new THREE.Mesh(poolGeo, poolMat);
     pool.position.set(x, 0.02, z);
     pool.rotation.x = -Math.PI / 2;
