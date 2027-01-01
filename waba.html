@@ -481,10 +481,62 @@ new GLTFLoader().load('models/zombie.glb', function (gltf) {
   });
   modelReady = true;
   for (let i = 0; i < zombies.length; i++) attachZombieModel(zombies[i]);
-  for (let i = 0; i < avatarPool.length; i++) attachAvatarModel(avatarPool[i]);
 }, undefined, function () {
   modelReady = false;
 });
+
+// ===================== Human model =====================
+// The co-op avatars use a person, not a zombie. "Man" by Quaternius, same origin.
+let humanTemplate = null;
+let humanClips = null;
+let humanScale = 1;
+let humanLift = 0;
+
+function humanActionSet(mixer) {
+  const out = {};
+  for (const name in humanClips) out[name] = mixer.clipAction(humanClips[name]);
+  return out;
+}
+
+function playHumanAnim(holder, name, fade) {
+  const actions = holder.actions;
+  if (!actions) return;
+  const next = actions[name];
+  if (!next || holder.current === next) return;
+  const prev = holder.current;
+  next.reset();
+  next.enabled = true;
+  next.setEffectiveWeight(1);
+  next.setLoop(THREE.LoopRepeat, Infinity);
+  next.clampWhenFinished = false;
+  next.play();
+  if (prev && fade > 0) { prev.fadeOut(fade); next.fadeIn(fade); }
+  holder.current = next;
+}
+
+new GLTFLoader().load('models/player.glb', function (gltf) {
+  const root = gltf.scene;
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const h = Math.max(box.max.y - box.min.y, 0.001);
+  humanScale = ZOMBIE_HEIGHT / h;
+  humanLift = -box.min.y * humanScale;
+  const clips = {};
+  for (let i = 0; i < gltf.animations.length; i++) {
+    const a = gltf.animations[i];
+    const nm = a.name.indexOf('|') >= 0 ? a.name.split('|')[1] : a.name;
+    clips[nm] = a;
+  }
+  humanClips = {
+    Idle: clips['Man_Idle'] || null,
+    Walk: clips['Man_Walk'] || null,
+    Run: clips['Man_Run'] || null
+  };
+  humanTemplate = root;
+  for (let i = 0; i < avatarPool.length; i++) {
+    if (!avatarPool[i].model) attachAvatarModel(avatarPool[i]);
+  }
+}, undefined, function () {});
 
 // ===================== Weapon =====================
 const gun = new THREE.Group();
@@ -1627,19 +1679,34 @@ function makeAvatar(idx) {
 }
 
 function attachAvatarModel(av) {
-  if (!zombieTemplate || av.model) return;
-  const m = cloneSkinned(zombieTemplate);
-  const mat = new THREE.MeshLambertMaterial({ map: zombieAtlas, color: av.color });
+  if (!humanTemplate || av.model) return;
+  const m = cloneSkinned(humanTemplate);
+  const mats = {};
+  const tint = new THREE.Color(av.color);
   m.traverse(function (o) {
-    if (o.isMesh) { o.material = mat; o.frustumCulled = false; }
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    const src = o.material;
+    if (Array.isArray(src)) {
+      o.material = src.map(function (mm) {
+        if (!mats[mm.uuid]) mats[mm.uuid] = new THREE.MeshLambertMaterial({ map: mm.map || null, color: tint.clone() });
+        return mats[mm.uuid];
+      });
+    } else if (src) {
+      if (!mats[src.uuid]) mats[src.uuid] = new THREE.MeshLambertMaterial({ map: src.map || null, color: tint.clone() });
+      o.material = mats[src.uuid];
+    }
   });
+  m.scale.setScalar(humanScale);
+  m.position.y = humanLift;
   av.group.add(m);
   av.model = m;
-  av.mat = mat;
+  av.mat = mats[Object.keys(mats)[0]] || null;
+  av.mats = mats;
   av.mixer = new THREE.AnimationMixer(m);
-  av.actions = zombieActionSet(av.mixer);
+  av.actions = humanActionSet(av.mixer);
   av.current = null;
-  playZombieAnim(av, 'Idle', 0);
+  playHumanAnim(av, 'Idle', 0);
 }
 for (let i = 0; i < ROOM_MAX - 1; i++) avatarPool.push(makeAvatar(i));
 
@@ -1802,7 +1869,7 @@ function syncAvatars() {
     if (!info) continue;
     const ci = (info.slot >= 0 && info.slot < ROOM_MAX) ? info.slot : 0;
     const col = colourFor(ci, info.color);
-    if (av.mat) av.mat.color.setHex(col);
+    if (av.mats) { for (const k in av.mats) av.mats[k].color.setHex(col); }
     setAvatarLabel(av, info.name, ci, col);
   }
 }
@@ -2009,7 +2076,7 @@ function updateRemotes(dt) {
         r.av.mixer.update(dt);
         const want = moved > 2.4 ? 'Run' : (moved > 0.3 ? 'Walk' : 'Idle');
         if (r.av.actions && r.av.actions[want] && r.av.current !== r.av.actions[want]) {
-          playZombieAnim(r.av, want, 0.18);
+          playHumanAnim(r.av, want, 0.18);
         }
       }
     }
