@@ -1577,6 +1577,14 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_MAX = 4;
 const PLAYER_COLORS = [0x8fb2d9, 0xd9a05b, 0x8fd99a, 0xd98fb2];
+
+// A player's colour: the one they published in the presence payload when there is
+// one, otherwise the slot colour, so the roster stays the same for old and new peers.
+function colourFor(slot, colour) {
+  if (typeof colour === 'number' && isFinite(colour)) return colour >>> 0;
+  const s = (typeof slot === 'number' && slot >= 0) ? slot : 0;
+  return PLAYER_COLORS[s % PLAYER_COLORS.length];
+}
 const SEND_EVERY = 0.105;
 const REMOTE_TIMEOUT = 1000;
 
@@ -1609,7 +1617,7 @@ function makeAvatar(idx) {
   return {
     group: group, mat: null, color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
     model: null, mixer: null, actions: null, current: null,
-    label: null, labelText: '', taken: false, id: ''
+    label: null, labelText: '', labelColour: 0, taken: false, id: ''
   };
 }
 
@@ -1630,30 +1638,53 @@ function attachAvatarModel(av) {
 }
 for (let i = 0; i < ROOM_MAX - 1; i++) avatarPool.push(makeAvatar(i));
 
-function setAvatarLabel(av, text, slot) {
-  if (av.labelText === text) return;
-  av.labelText = text;
+function setAvatarLabel(av, text, slot, colour) {
+  const label = String(text == null ? '' : text);
+  const col = colourFor(slot, colour);
+  if (av.labelText === label && av.labelColour === col) return;
+  av.labelText = label;
+  av.labelColour = col;
   if (av.label) {
     av.group.remove(av.label);
     if (av.label.material.map) av.label.material.map.dispose();
     av.label.material.dispose();
     av.label = null;
   }
+  const H = 64;
+  const PAD = 22;
+  const MAXW = 512;
+  const measure = document.createElement('canvas').getContext('2d');
+  // size the font to the text: a short name stays crisp, a long one shrinks to fit
+  let size = 34;
+  measure.font = '600 ' + size + 'px Cairo, sans-serif';
+  let tw = measure.measureText(label).width;
+  const room = MAXW - PAD * 2;
+  if (tw > room && tw > 0) {
+    size = Math.max(15, Math.floor(size * room / tw));
+    measure.font = '600 ' + size + 'px Cairo, sans-serif';
+    tw = measure.measureText(label).width;
+  }
+  const W = Math.min(MAXW, Math.max(96, Math.ceil(tw) + PAD * 2));
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
+  c.width = W; c.height = H;
   const ctx = c.getContext('2d');
-  ctx.font = '600 34px Cairo, sans-serif';
+  ctx.font = '600 ' + size + 'px Cairo, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(11,12,13,.6)';
-  ctx.fillRect(0, 8, 256, 48);
-  ctx.fillStyle = '#' + PLAYER_COLORS[slot % PLAYER_COLORS.length].toString(16).padStart(6, '0');
-  ctx.fillText(text, 128, 34);
+  ctx.fillStyle = 'rgba(11,12,13,.62)';
+  ctx.fillRect(0, 8, W, 48);
+  ctx.fillStyle = '#' + col.toString(16).padStart(6, '0');
+  ctx.fillText(label, W / 2, 34);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, fog: false }));
-  spr.scale.set(1.15, 0.29, 1);
+  tex.minFilter = THREE.LinearFilter;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, fog: false, depthTest: false, depthWrite: false
+  }));
+  const w = Math.min(1.9, Math.max(0.9, 0.29 * (W / 64)));
+  spr.scale.set(w, w * (H / W), 1);
   spr.position.set(0, 1.92, 0);
+  spr.renderOrder = 12;
   av.group.add(spr);
   av.label = spr;
 }
@@ -1679,6 +1710,30 @@ function roomCodeNew() {
   return s;
 }
 
+function spawnOf(info) {
+  if (info && info.spawn) return info.spawn;
+  if (info && info.slot >= 0) return slotPos(info.slot);
+  return null;
+}
+
+function presenceEntry(key) {
+  const list = presenceList();
+  for (let i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+  return null;
+}
+
+// What we publish about ourselves: the colour and spawn point travel with the
+// player, so a peer renders the right one instead of guessing from the slot.
+function myPresence() {
+  const p = { name: myName, t: myT, slot: mySlot };
+  if (mySlot >= 0) {
+    const s = netSlot || slotPos(mySlot);
+    p.color = colourFor(mySlot, null);
+    p.spawn = { x: s.x, z: s.z, yaw: s.yaw };
+  }
+  return p;
+}
+
 function presenceList() {
   const out = [];
   if (!channel) return out;
@@ -1688,7 +1743,16 @@ function presenceList() {
     const arr = st[key];
     if (!arr || !arr.length) continue;
     const m = arr[arr.length - 1] || {};
-    out.push({ key: key, name: m.name || 'لاعب', slot: (typeof m.slot === 'number' ? m.slot : -1), t: (typeof m.t === 'number' ? m.t : 0) });
+    out.push({
+      key: key,
+      name: m.name || 'لاعب',
+      slot: (typeof m.slot === 'number' ? m.slot : -1),
+      color: (typeof m.color === 'number' ? m.color : null),
+      spawn: (m.spawn && typeof m.spawn.x === 'number' && typeof m.spawn.z === 'number')
+        ? { x: m.spawn.x, z: m.spawn.z, yaw: (typeof m.spawn.yaw === 'number' ? m.spawn.yaw : 0) }
+        : null,
+      t: (typeof m.t === 'number' ? m.t : 0)
+    });
   }
   out.sort(function (a, b) { return (a.slot - b.slot) || (a.key < b.key ? -1 : 1); });
   return out;
@@ -1719,7 +1783,7 @@ function reconcileSlot() {
   if (want < 0 || want === mySlot) return;
   mySlot = want;
   netSlot = slotPos(want);
-  try { channel.track({ name: myName, t: myT, slot: want }); } catch (e) {}
+  try { channel.track(myPresence()); } catch (e) {}
 }
 
 function syncAvatars() {
@@ -1732,8 +1796,9 @@ function syncAvatars() {
     const info = byKey[av.id];
     if (!info) continue;
     const ci = (info.slot >= 0 && info.slot < ROOM_MAX) ? info.slot : 0;
-    if (av.mat) av.mat.color.setHex(PLAYER_COLORS[ci % PLAYER_COLORS.length]);
-    setAvatarLabel(av, info.name, ci);
+    const col = colourFor(ci, info.color);
+    if (av.mat) av.mat.color.setHex(col);
+    setAvatarLabel(av, info.name, ci, col);
   }
 }
 
@@ -1753,7 +1818,7 @@ function renderRoster() {
     const row = document.createElement('div');
     row.textContent = p.name + (p.key === myId ? ' (أنت)' : '');
     const ci = (p.slot >= 0 && p.slot < ROOM_MAX) ? p.slot : 0;
-    row.style.color = '#' + PLAYER_COLORS[ci % PLAYER_COLORS.length].toString(16).padStart(6, '0');
+    row.style.color = '#' + colourFor(ci, p.color).toString(16).padStart(6, '0');
     rosterEl.appendChild(row);
   }
   syncAvatars();
@@ -1775,8 +1840,10 @@ function bindAvatar(r) {
   av.taken = true;
   av.id = r.id;
   av.group.visible = true;
-  av.group.position.set(r.x, 0, r.z);
-  av.group.rotation.y = r.yaw + Math.PI;
+  const sx = Number.isFinite(r.x) ? r.x : (r.spawn ? r.spawn.x : 0);
+  const sz = Number.isFinite(r.z) ? r.z : (r.spawn ? r.spawn.z : 0);
+  av.group.position.set(sx, 0, sz);
+  av.group.rotation.y = (Number.isFinite(r.yaw) ? r.yaw : (r.spawn ? r.spawn.yaw : 0)) + Math.PI;
   r.av = av;
   syncAvatars();
 }
@@ -1786,7 +1853,7 @@ function onRemotePos(p) {
   if (typeof p.x !== 'number' || typeof p.z !== 'number') return;
   let r = remotes.get(p.id);
   if (!r) {
-    r = { id: p.id, x: p.x, z: p.z, yaw: (typeof p.y === 'number' ? p.y : 0), tx: p.x, tz: p.z, tyaw: (typeof p.y === 'number' ? p.y : 0), seen: performance.now(), av: null };
+    r = { id: p.id, x: p.x, z: p.z, yaw: (typeof p.y === 'number' ? p.y : 0), tx: p.x, tz: p.z, tyaw: (typeof p.y === 'number' ? p.y : 0), seen: performance.now(), av: null, spawn: spawnOf(presenceEntry(p.id)) };
     remotes.set(p.id, r);
     bindAvatar(r);
   }
@@ -1870,7 +1937,7 @@ async function joinRoom(code, name) {
 
   myName = name;
   myT = Date.now() + Math.random();
-  try { await channel.track({ name: name, t: myT, slot: -1 }); } catch (e) {}
+  try { await channel.track(myPresence()); } catch (e) {}
   await Promise.race([firstSync, new Promise(function (res) { setTimeout(res, 1600); })]);
   await new Promise(function (res) { setTimeout(res, 600); });
 
@@ -1890,7 +1957,7 @@ async function joinRoom(code, name) {
   mySlot = slot;
   netSlot = slotPos(slot);
   netJoined = true;
-  try { await channel.track({ name: name, t: myT, slot: slot }); } catch (e) {}
+  try { await channel.track(myPresence()); } catch (e) {}
   if (roomMsgEl) roomMsgEl.textContent = '';
   renderRoster();
   return true;
