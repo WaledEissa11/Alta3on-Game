@@ -50,6 +50,18 @@
   #crosshair i:nth-child(3) { width: 7px; height: 1.5px; top: -0.75px; left: -13px; }
   #crosshair i:nth-child(4) { width: 7px; height: 1.5px; top: -0.75px; left: 6px; }
   #crosshair.hit i { background: #b02a22; }
+  #crosshair.head i { background: #e8b23c; }
+  #crosshair.head i:nth-child(1) { height: 10px; top: -16px; }
+  #crosshair.head i:nth-child(2) { height: 10px; top: 7px; }
+  #crosshair.head i:nth-child(3) { width: 10px; left: -16px; }
+  #crosshair.head i:nth-child(4) { width: 10px; left: 7px; }
+  #hits { position: fixed; inset: 0; pointer-events: none; z-index: 10; overflow: hidden; }
+  .dmgnum { position: absolute; transform: translate(-50%,-50%); font: 700 15px Cairo, sans-serif; color: #f3ede0; text-shadow: 0 1px 4px rgba(0,0,0,.95); animation: dmgup .68s ease-out forwards; }
+  .dmgnum.head { color: #e8b23c; font-size: 20px; }
+  @keyframes dmgup {
+    0% { opacity: 1; transform: translate(-50%,-50%) scale(.9); }
+    100% { opacity: 0; transform: translate(-50%,-150%) scale(1.06); }
+  }
   #chapter {
     position: fixed; left: 0; right: 0; top: 24%; z-index: 12;
     text-align: center; pointer-events: none;
@@ -203,6 +215,7 @@
 </div>
 
 <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+<div id="hits"></div>
 <div id="chapter"><div class="rule"></div><div id="chapter-text"></div></div>
 
 <div id="joy"><div id="joy-knob"></div></div>
@@ -267,6 +280,7 @@ const healthFill = $('health-fill');
 const waveLabel = $('wave-label');
 const scoreLabel = $('score-label');
 const crossEl = $('crosshair');
+const hitsEl = $('hits');
 const chapterEl = $('chapter');
 const chapterText = $('chapter-text');
 const joyEl = $('joy');
@@ -984,10 +998,29 @@ function updateHUD() {
 }
 
 let crossTimer = 0;
-function crossHit() {
+function crossHit(head) {
+  if (head) crossEl.classList.add('head');
   crossEl.classList.add('hit');
   clearTimeout(crossTimer);
-  crossTimer = setTimeout(() => crossEl.classList.remove('hit'), 110);
+  crossTimer = setTimeout(function () {
+    crossEl.classList.remove('hit');
+    crossEl.classList.remove('head');
+  }, head ? 190 : 110);
+}
+
+// A damage number where the bullet landed, so a hit and a miss never look alike.
+function showDamageNumber(x, y, z, text, head) {
+  if (!hitsEl) return;
+  const v = new THREE.Vector3(x, y, z).project(camera);
+  const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+  const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+  const el = document.createElement('div');
+  el.className = 'dmgnum' + (head ? ' head' : '');
+  el.textContent = text;
+  el.style.left = sx.toFixed(0) + 'px';
+  el.style.top = sy.toFixed(0) + 'px';
+  hitsEl.appendChild(el);
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 700);
 }
 
 let damageTimer = 0;
@@ -1120,6 +1153,44 @@ function killZombie(z, headshot) {
   crossHit();
 }
 
+// Aim volumes in world space. The mesh itself is a skinned mesh whose raycast
+// misses far more often than it hits, so the shot is tested against these instead.
+const HEAD_R = 0.13;
+const HEAD_Y = 1.57;
+const BODY_HW = 0.30;
+const BODY_HD = 0.26;
+const BODY_MIN_Y = 0.10;
+const BODY_MAX_Y = 1.52;
+const AIM_SPREAD = 0.0087;   // about half a degree
+
+function raySphereT(ox, oy, oz, dx, dy, dz, cx, cy, cz, r) {
+  const lx = ox - cx, ly = oy - cy, lz = oz - cz;
+  const b = lx * dx + ly * dy + lz * dz;
+  const c = lx * lx + ly * ly + lz * lz - r * r;
+  const disc = b * b - c;
+  if (disc < 0) return -1;
+  const t = -b - Math.sqrt(disc);
+  return t >= 0 ? t : -1;
+}
+
+function rayBoxT(ox, oy, oz, dx, dy, dz, minx, miny, minz, maxx, maxy, maxz) {
+  let tmin = 0, tmax = 1e9;
+  const ax = [ox, oy, oz], ad = [dx, dy, dz];
+  const mn = [minx, miny, minz], mx = [maxx, maxy, maxz];
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(ad[i]) < 1e-8) {
+      if (ax[i] < mn[i] || ax[i] > mx[i]) return -1;
+      continue;
+    }
+    let t1 = (mn[i] - ax[i]) / ad[i], t2 = (mx[i] - ax[i]) / ad[i];
+    if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; }
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return -1;
+  }
+  return tmin > 0 ? tmin : -1;
+}
+
 function shoot() {
   if (state.mode !== 'playing' || state.paused) return;
 
@@ -1130,42 +1201,58 @@ function shoot() {
   muzzleFlash.visible = true;
   muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
 
-  camera.updateMatrixWorld(true);
-  raycaster.setFromCamera(centerVec, camera);
-  raycaster.far = 55;
+  // the recoil lives on the aim ray, so the camera keeps showing what the player sees
+  const pitch = player.pitch + state.recoil;
+  const cp = Math.cos(pitch);
+  const ox = camera.position.x, oy = camera.position.y, oz = camera.position.z;
+  let dx = -Math.sin(player.yaw) * cp + (Math.random() * 2 - 1) * AIM_SPREAD;
+  let dy = Math.sin(pitch) + (Math.random() * 2 - 1) * AIM_SPREAD;
+  let dz = -Math.cos(player.yaw) * cp + (Math.random() * 2 - 1) * AIM_SPREAD;
+  const dl = Math.hypot(dx, dy, dz) || 1;
+  dx /= dl; dy /= dl; dz /= dl;
 
-  const list = [];
-  for (let i = 0; i < zombies.length; i++) {
-    const z = zombies[i];
-    if (z.active && !z.dying && z.model) {
-      z.group.updateMatrixWorld(true);
-      z.model.traverse(function (o) { if (o.isMesh) list.push(o); });
-    }
+  let limit = 55;
+  if (obstacleMesh && obstacleMesh.count > 0) {
+    camera.updateMatrixWorld(true);
+    raycaster.set(new THREE.Vector3(ox, oy, oz), new THREE.Vector3(dx, dy, dz));
+    raycaster.far = 55;
+    const ph = raycaster.intersectObject(obstacleMesh, false);
+    if (ph.length) limit = ph[0].distance;
   }
-  if (obstacleMesh && obstacleMesh.count > 0) list.push(obstacleMesh);
 
-  const hits = raycaster.intersectObjects(list, false);
-  if (!hits.length) return;
+  let best = null, bestT = limit;
+  for (let i = 0; i < zombies.length; i++) {
+    const zz = zombies[i];
+    if (!zz.active || zz.dying || !zz.model) continue;
+    const gx = zz.group.position.x, gy = zz.group.position.y, gz = zz.group.position.z;
+    const th = raySphereT(ox, oy, oz, dx, dy, dz, gx, gy + HEAD_Y, gz, HEAD_R);
+    const tb = rayBoxT(ox, oy, oz, dx, dy, dz,
+      gx - BODY_HW, gy + BODY_MIN_Y, gz - BODY_HD,
+      gx + BODY_HW, gy + BODY_MAX_Y, gz + BODY_HD);
+    let t = -1, head = false;
+    if (th >= 0 && (tb < 0 || th < tb)) { t = th; head = true; }
+    else if (tb >= 0) { t = tb; head = false; }
+    if (t >= 0 && t < bestT) { bestT = t; best = { z: zz, head: head, t: t }; }
+  }
+  if (!best) return;
 
-  const h = hits[0];
-  const ud = h.object.userData;
-  if (!ud || ud.zid === undefined || ud.zid < 0) return;
+  const z = best.z;
+  const hx = ox + dx * bestT, hy = oy + dy * bestT, hz = oz + dz * bestT;
 
-  const z = zombies[ud.zid];
-  if (!z || !z.active || z.dying) return;
-
-  const hitY = h.point.y - z.group.position.y;
-  if (hitY >= ZOMBIE_HEAD_Y) {
+  if (best.head) {
+    crossHit(true);
+    showDamageNumber(hx, hy, hz, 'قتل', true);
     killZombie(z, true);
   } else {
     z.hp -= 1;
     z.stagger = 0.28;
+    crossHit(false);
+    showDamageNumber(hx, hy, hz, '١', false);
     if (z.hp <= 0) {
       killZombie(z, false);
     } else {
       z.reactT = 0.4;
       playZombieAnim(z, 'HitReact', 0.06);
-      crossHit();
       playNoise({
         dur: 0.07, freq: 240, q: 0.8, vol: 0.32,
         pan: panFor(z.group.position.x, z.group.position.z), type: 'bandpass'
@@ -1442,8 +1529,8 @@ function update(dt) {
   state.gunKick *= Math.max(0, 1 - dt * 10);
 
   const bobY = moving ? Math.sin(player.bob) * 0.018 : 0;
-  camera.position.set(player.x, 1.62 + bobY, player.z);
-  camera.rotation.set(player.pitch + state.recoil, player.yaw, 0);
+  camera.position.set(player.x, 1.50 + bobY, player.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
 
   if (state.muzzleT > 0) {
     state.muzzleT -= dt;
