@@ -1680,6 +1680,9 @@ const roomMsgEl = $('room-msg');
 let sb = null;
 let channel = null;
 let myId = '';
+let myName = '';
+let myT = 0;
+let mySlot = -1;
 let roomCode = '';
 let netSlot = null;
 let netJoined = false;
@@ -1771,10 +1774,38 @@ function presenceList() {
     const arr = st[key];
     if (!arr || !arr.length) continue;
     const m = arr[arr.length - 1] || {};
-    out.push({ key: key, name: m.name || 'لاعب', slot: (typeof m.slot === 'number' ? m.slot : -1) });
+    out.push({ key: key, name: m.name || 'لاعب', slot: (typeof m.slot === 'number' ? m.slot : -1), t: (typeof m.t === 'number' ? m.t : 0) });
   }
   out.sort(function (a, b) { return (a.slot - b.slot) || (a.key < b.key ? -1 : 1); });
   return out;
+}
+
+function pickFreeSlot() {
+  const list = presenceList();
+  const taken = {};
+  let mineSlot = -1;
+  let mustMove = false;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (p.key === myId) { mineSlot = p.slot; continue; }
+    if (p.slot >= 0 && p.slot < ROOM_MAX) {
+      taken[p.slot] = true;
+      if (p.slot === mineSlot && !(p.t > myT)) mustMove = true;
+    }
+  }
+  if (mineSlot >= 0 && mineSlot < ROOM_MAX && !mustMove) return mineSlot;
+  let slot = 0;
+  while (slot < ROOM_MAX && taken[slot]) slot++;
+  return slot < ROOM_MAX ? slot : -1;
+}
+
+function reconcileSlot() {
+  if (!netJoined || !channel) return;
+  const want = pickFreeSlot();
+  if (want < 0 || want === mySlot) return;
+  mySlot = want;
+  netSlot = slotPos(want);
+  try { channel.track({ name: myName, t: myT, slot: want }); } catch (e) {}
 }
 
 function syncAvatars() {
@@ -1861,6 +1892,7 @@ function leaveRoom() {
   netJoined = false;
   roomCode = '';
   netSlot = null;
+  mySlot = -1;
   sendAcc = 0;
   for (let i = 0; i < avatarPool.length; i++) {
     const av = avatarPool[i];
@@ -1891,9 +1923,10 @@ async function joinRoom(code, name) {
   channel
     .on('presence', { event: 'sync' }, function () {
       renderRoster();
+      if (netJoined) reconcileSlot();
       if (!firstSyncDone) { firstSyncDone = true; if (firstSyncResolve) firstSyncResolve(); }
     })
-    .on('presence', { event: 'join' }, function () { renderRoster(); })
+    .on('presence', { event: 'join' }, function () { renderRoster(); if (netJoined) reconcileSlot(); })
     .on('presence', { event: 'leave' }, function (msg) {
       if (msg && msg.key) dropRemote(msg.key);
       renderRoster();
@@ -1916,9 +1949,11 @@ async function joinRoom(code, name) {
     return false;
   }
 
-  const myT = Date.now() + Math.random();
+  myName = name;
+  myT = Date.now() + Math.random();
   try { await channel.track({ name: name, t: myT, slot: -1 }); } catch (e) {}
   await Promise.race([firstSync, new Promise(function (res) { setTimeout(res, 1600); })]);
+  await new Promise(function (res) { setTimeout(res, 600); });
 
   const peers = presenceList().filter(function (p) { return p.key !== myId; });
   const taken = {};
@@ -1933,6 +1968,7 @@ async function joinRoom(code, name) {
     leaveRoom();
     return false;
   }
+  mySlot = slot;
   netSlot = slotPos(slot);
   netJoined = true;
   try { await channel.track({ name: name, t: myT, slot: slot }); } catch (e) {}
