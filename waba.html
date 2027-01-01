@@ -449,7 +449,8 @@ function createZombieSlot(index) {
     group, torso, headPivot, headMesh, armL, armR, legL, legR,
     active: false, dying: false, deadT: 0,
     attackT: -1, attackCd: 0, attackHit: false,
-    hp: 2, speed: 1, damage: 11, phase: 0, stagger: 0, fast: false
+    hp: 2, speed: 1, damage: 11, phase: 0, stagger: 0, fast: false,
+    limp: 0.5, lean: 0.12
   };
 }
 for (let i = 0; i < ZOMBIE_POOL; i++) zombies.push(createZombieSlot(i));
@@ -860,6 +861,8 @@ function spawnZombie() {
   slot.hp = Math.min(4, 2 + Math.floor((wave - 1) / 3));
   slot.damage = 11 + Math.min(4, wave - 1);
   slot.phase = Math.random() * 6.28;
+  slot.limp = fast ? 0.15 + Math.random() * 0.25 : 0.45 + Math.random() * 0.55;
+  slot.lean = fast ? 0.22 + Math.random() * 0.12 : 0.06 + Math.random() * 0.14;
 
   slot.group.position.set(sx, 0, sz);
   slot.group.rotation.set(0, Math.atan2(player.x - sx, player.z - sz), 0);
@@ -1176,8 +1179,10 @@ function updateZombies(dt) {
 
       z.phase += dt * (2.2 + z.speed * 2.6);
       const ph = z.phase;
-      const uneven = z.fast ? 1.25 : 1.0;z.legL.rotation.x = Math.sin(ph) * 0.5 * uneven;
-      z.legR.rotation.x = Math.sin(ph * 0.87 + 1.9) * 0.38 * uneven;
+      const ampL = 0.5 * (1 + z.limp * 0.4);
+      const ampR = 0.38 * (1 - z.limp * 0.45);
+      z.legL.rotation.x = Math.sin(ph) * ampL;
+      z.legR.rotation.x = Math.sin(ph + Math.PI + z.limp * 1.2) * ampR;
 
       const armSwing = 0.12 + (z.fast ? 0.1 : 0);
       z.armL.rotation.x = -Math.PI / 2 + Math.sin(ph * 0.9 + 0.4) * armSwing;
@@ -1185,10 +1190,10 @@ function updateZombies(dt) {
       z.armL.rotation.z = -0.14 - Math.sin(ph * 0.5) * 0.05;
       z.armR.rotation.z = 0.14 + Math.sin(ph * 0.5 + 1.2) * 0.05;
 
-      z.torso.rotation.x = 0.12 + Math.sin(ph * 0.5) * 0.04 + (z.fast ? 0.12 : 0);
-      z.torso.rotation.z = Math.sin(ph * 0.4) * 0.06;
-      z.headPivot.rotation.z = Math.sin(ph * 0.35) * 0.15;
-      z.headPivot.rotation.x = -0.06 + Math.sin(ph * 0.6) * 0.05;
+      z.torso.rotation.x = z.lean + Math.sin(ph * 0.5) * 0.04;
+      z.torso.rotation.z = Math.sin(ph * 0.4) * 0.1 * z.limp;
+      z.headPivot.rotation.z = Math.sin(ph * 0.35) * 0.15 * z.limp;
+      z.headPivot.rotation.x = -z.lean * 0.7 + Math.sin(ph * 0.6) * 0.05;
 
       z.group.position.y = Math.abs(Math.sin(ph * 0.5)) * 0.035;
     }
