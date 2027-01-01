@@ -2028,10 +2028,12 @@ function playerName() {
   return n;
 }
 
-try {
-  const savedName = localStorage.getItem('waba_name');
-  if (pnameEl) pnameEl.value = savedName || '';
-} catch (e) {}
+// The field always starts empty: a stored name is never shown back to the player.
+if (pnameEl) {
+  pnameEl.addEventListener('input', function () {
+    try { localStorage.setItem('waba_name', pnameEl.value.trim()); } catch (e) {}
+  });
+}
 
 $('create').addEventListener('click', async function () {
   const ok = await joinRoom(roomCodeNew(), playerName());
