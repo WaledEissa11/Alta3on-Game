@@ -1811,6 +1811,7 @@ let channel = null;
 let myId = '';
 let myName = '';
 let myT = 0;
+let iAmCreator = false;
 let mySlot = -1;
 let roomCode = '';
 let netSlot = null;
@@ -1953,6 +1954,7 @@ function presenceEntry(key) {
 // player, so a peer renders the right one instead of guessing from the slot.
 function myPresence() {
   const p = { name: myName, t: myT, slot: mySlot };
+  if (iAmCreator) p.host = 1;
   if (mySlot >= 0) {
     const s = netSlot || slotPos(mySlot);
     p.color = colourFor(mySlot, null);
@@ -1978,7 +1980,8 @@ function presenceList() {
       spawn: (m.spawn && typeof m.spawn.x === 'number' && typeof m.spawn.z === 'number')
         ? { x: m.spawn.x, z: m.spawn.z, yaw: (typeof m.spawn.yaw === 'number' ? m.spawn.yaw : 0) }
         : null,
-      t: (typeof m.t === 'number' ? m.t : 0)
+      t: (typeof m.t === 'number' ? m.t : 0),
+      host: !!m.host
     });
   }
   out.sort(function (a, b) { return (a.slot - b.slot) || (a.key < b.key ? -1 : 1); });
@@ -2119,8 +2122,9 @@ function leaveRoom() {
   if (rosterEl) rosterEl.textContent = '';
 }
 
-async function joinRoom(code, name) {
+async function joinRoom(code, name, creator) {
   leaveRoom();
+  iAmCreator = !!creator;
   if (roomMsgEl) roomMsgEl.textContent = 'جارٍ الاتصال…';
   if (!sb) {
     sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -2289,8 +2293,17 @@ function rolesPresenceIds() {
 }
 
 function rolesHostId() {
-  const ids = rolesPresenceIds();
-  return ids.length ? ids[0] : null;
+  // the player who created the room owns the round clock; if they leave, the
+  // lowest remaining id takes over so the room never runs two clocks
+  const list = presenceList();
+  let host = null;
+  const ids = [];
+  for (let i = 0; i < list.length; i++) {
+    ids.push(list[i].key);
+    if (list[i].host && (!host || list[i].key < host)) host = list[i].key;
+  }
+  ids.sort();
+  return host || (ids.length ? ids[0] : null);
 }
 
 function rolesIsHost() {
@@ -2509,7 +2522,7 @@ if (pnameEl) {
 
 $('create').addEventListener('click', async function () {
   if (!propsReady) return;
-  const ok = await joinRoom(roomCodeNew(), playerName());
+  const ok = await joinRoom(roomCodeNew(), playerName(), true);
   if (ok) {
     try { localStorage.setItem('waba_name', playerName()); } catch (e) {}
     beginGame();
