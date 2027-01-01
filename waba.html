@@ -142,6 +142,7 @@
   .ghost:active { background: rgba(230,225,211,.1); }
   .code-row { display: flex; gap: 8px; align-items: center; justify-content: center; }
   #room-msg { font-size: 12.5px; color: #c08a4a; min-height: 18px; margin: 10px 0 0; }
+  .credit { font-size: 11px; color: rgba(230,225,211,.45); margin: 20px 0 0; }
   @media (max-height: 440px) {
     .panel h1 { font-size: 26px; margin-bottom: 8px; }
     .rule { margin-bottom: 12px; }
@@ -199,6 +200,7 @@
       </div>
       <p class="dim" id="room-msg"></p>
     </div>
+    <p class="credit">موديلات: Quaternius — CC0</p>
   </div>
 </div>
 
@@ -216,8 +218,13 @@
   </div>
 </div>
 
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm';
 
 const $ = (id) => document.getElementById(id);
@@ -383,127 +390,97 @@ for (let i = 0; i < lampAngles.length; i++) {
   obstacles.push({ x, z, hx: 0.12, hz: 0.12 });
 }
 
-// ===================== Zombie assets =====================
-const skinMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const eyeMat = new THREE.MeshBasicMaterial({ color: 0xb02a22, fog: false });
-
-function paintBox(geo, palette) {
-  const pos = geo.attributes.position;
-  const count = pos.count;
-  const arr = new Float32Array(count * 3);
-  const c = new THREE.Color();
-  if (count === 24) {
-    for (let f = 0; f < 6; f++) {
-      const col = palette[(Math.random() * palette.length) | 0];
-      c.set(col);
-      const shade = 0.88 + Math.random() * 0.2;
-      for (let v = 0; v < 4; v++) {
-        const idx = f * 4 + v;
-        arr[idx * 3] = c.r * shade;
-        arr[idx * 3 + 1] = c.g * shade;
-        arr[idx * 3 + 2] = c.b * shade;
-      }
-    }
-  } else {
-    for (let i = 0; i < count; i++) {
-      const col = palette[(Math.random() * palette.length) | 0];
-      c.set(col);
-      const shade = 0.88 + Math.random() * 0.2;
-      arr[i * 3] = c.r * shade;
-      arr[i * 3 + 1] = c.g * shade;
-      arr[i * 3 + 2] = c.b * shade;
-    }
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  return geo;
-}
-
-const P_GREEN = ['#5d6a51', '#69765b', '#546048', '#747c64'];
-const P_GREY  = ['#6d6f69', '#7b7d75', '#5b5d58', '#8a8b81'];
-const P_PALE  = ['#8d8c7f', '#999889', '#7a7b70', '#a1a090'];
-
-const torsoGeos = [];
-const headGeos = [];
-for (let i = 0; i < 3; i++) {
-  let pal, hpal;if (i === 0) { pal = P_GREEN.concat(P_PALE); hpal = P_PALE.concat(P_GREEN); }
-  else if (i === 1) { pal = P_GREY.concat(P_GREEN); hpal = P_GREEN.concat(P_GREY); }
-  else { pal = P_PALE.concat(P_GREY); hpal = P_GREY.concat(P_PALE); }
-  torsoGeos.push(paintBox(new THREE.BoxGeometry(0.52, 0.66, 0.30), pal));
-  headGeos.push(paintBox(new THREE.BoxGeometry(0.26, 0.30, 0.26), hpal));
-}
-
-const limbGeo = new THREE.BoxGeometry(0.16, 0.6, 0.17);
-limbGeo.translate(0, -0.3, 0);
-paintBox(limbGeo, P_GREY.concat(P_GREEN));
-const eyeGeo = new THREE.BoxGeometry(0.055, 0.045, 0.02);
-
-// ===================== Zombie pool =====================
-const ZOMBIE_POOL = 14;
+// ===================== Zombie model =====================
+// CC0 model by Quaternius, loaded from this repo so it is same-origin.
+const ZOMBIE_HEIGHT = 1.62;
+const ZOMBIE_HEAD_Y = ZOMBIE_HEIGHT * 0.8;
+const ZOMBIE_POOL = 10;
 const zombies = [];
+let zombieTemplate = null;
+let zombieAtlas = null;
+let zombieClips = null;
+let modelReady = false;
+
+function zombieActionSet(mixer) {
+  const out = {};
+  for (const name in zombieClips) out[name] = mixer.clipAction(zombieClips[name]);
+  return out;
+}
+
+function playZombieAnim(holder, name, fade) {
+  const actions = holder.actions;
+  if (!actions) return;
+  const next = actions[name];
+  if (!next || holder.current === next) return;
+  const prev = holder.current;
+  next.reset();
+  next.enabled = true;
+  next.setEffectiveWeight(1);
+  if (name === 'Death' || name === 'HitReact') {
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = true;
+  } else {
+    next.setLoop(THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = false;
+  }
+  next.play();
+  if (prev && fade > 0) { prev.fadeOut(fade); next.fadeIn(fade); }
+  holder.current = next;
+}
+
+function attachZombieModel(z) {
+  if (!zombieTemplate || z.model) return;
+  const m = cloneSkinned(zombieTemplate);
+  m.traverse(function (o) {
+    if (o.isMesh) {
+      o.userData = { zid: z.index, part: 'body' };
+      o.frustumCulled = false;
+    }
+  });
+  z.group.add(m);
+  z.model = m;
+  z.mixer = new THREE.AnimationMixer(m);
+  z.actions = zombieActionSet(z.mixer);
+  z.current = null;
+  playZombieAnim(z, 'Walk', 0);
+}
 
 function createZombieSlot(index) {
   const group = new THREE.Group();
   group.rotation.order = 'YXZ';
   group.visible = false;
-
-  const torso = new THREE.Mesh(torsoGeos[0], skinMat);
-  torso.position.y = 0.95;
-  torso.userData = { zid: index, part: 'body' };
-
-  const headPivot = new THREE.Group();
-  headPivot.position.y = 1.3;
-  const headMesh = new THREE.Mesh(headGeos[0], skinMat);
-  headMesh.position.y = 0.15;
-  headMesh.userData = { zid: index, part: 'head' };
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeL.position.set(-0.065, 0.19, 0.135);
-  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeR.position.set(0.065, 0.19, 0.135);
-  headPivot.add(headMesh, eyeL, eyeR);
-
-  const armL = new THREE.Mesh(limbGeo, skinMat);
-  armL.position.set(-0.34, 1.2, 0);
-  armL.userData = { zid: index, part: 'body' };
-  const armR = new THREE.Mesh(limbGeo, skinMat);
-  armR.position.set(0.34, 1.2, 0);
-  armR.userData = { zid: index, part: 'body' };
-  const legL = new THREE.Mesh(limbGeo, skinMat);
-  legL.position.set(-0.13, 0.62, 0);
-  legL.userData = { zid: index, part: 'body' };
-  const legR = new THREE.Mesh(limbGeo, skinMat);
-  legR.position.set(0.13, 0.62, 0);
-  legR.userData = { zid: index, part: 'body' };
-
-  group.add(torso, headPivot, armL, armR, legL, legR);
   scene.add(group);
-
   return {
-    group, torso, headPivot, headMesh, armL, armR, legL, legR,
+    index: index, group: group, model: null, mixer: null, actions: null, current: null,
     active: false, dying: false, deadT: 0,
-    attackT: -1, attackCd: 0, attackHit: false,
+    attackT: -1, attackCd: 0, attackHit: false, reactT: 0,
     hp: 2, speed: 1, damage: 11, phase: 0, stagger: 0, fast: false,
     limp: 0.5, lean: 0.12
   };
 }
 for (let i = 0; i < ZOMBIE_POOL; i++) zombies.push(createZombieSlot(i));
 
-// Head debris pool
-const debris = [];
-for (let i = 0; i < 6; i++) {
-  const g = new THREE.Group();
-  g.visible = false;
-  const head = new THREE.Mesh(headGeos[0], skinMat);
-  const eL = new THREE.Mesh(eyeGeo, eyeMat);
-  eL.position.set(-0.065, 0.04, 0.135);
-  const eR = new THREE.Mesh(eyeGeo, eyeMat);
-  eR.position.set(0.065, 0.04, 0.135);
-  g.add(head, eL, eR);
-  scene.add(g);
-  debris.push({
-    group: g, headMesh: head, active: false, life: 0,
-    vel: new THREE.Vector3(), spin: new THREE.Vector3()
+new GLTFLoader().load('models/zombie.glb', function (gltf) {
+  zombieTemplate = gltf.scene;
+  zombieClips = {};
+  for (let i = 0; i < gltf.animations.length; i++) {
+    const clip = gltf.animations[i];
+    zombieClips[clip.name.split('|').pop()] = clip;
+  }
+  zombieTemplate.traverse(function (o) {
+    if (o.isMesh) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+      if (o.material && o.material.map && !zombieAtlas) zombieAtlas = o.material.map;
+      o.material = new THREE.MeshLambertMaterial({ map: (o.material && o.material.map) || null });
+    }
   });
-}
+  modelReady = true;
+  for (let i = 0; i < zombies.length; i++) attachZombieModel(zombies[i]);
+  for (let i = 0; i < avatarPool.length; i++) attachAvatarModel(avatarPool[i]);
+}, undefined, function () {
+  modelReady = false;
+});
 
 // ===================== Weapon =====================
 const gun = new THREE.Group();
@@ -855,6 +832,7 @@ function startWave(n) {
 }
 
 function spawnZombie() {
+  if (!modelReady) return false;
   let slot = null;
   for (let i = 0; i < zombies.length; i++) {
     if (!zombies[i].active) { slot = zombies[i]; break; }
@@ -896,21 +874,14 @@ function spawnZombie() {
   slot.limp = fast ? 0.15 + Math.random() * 0.25 : 0.45 + Math.random() * 0.55;
   slot.lean = fast ? 0.22 + Math.random() * 0.12 : 0.06 + Math.random() * 0.14;
 
+  slot.reactT = 0;
   slot.group.position.set(sx, 0, sz);
   slot.group.rotation.set(0, Math.atan2(player.x - sx, player.z - sz), 0);
+  slot.group.scale.set(1, 1, 1);
   slot.group.visible = true;
-  if (fast) slot.group.scale.set(0.86, 1.04, 0.86);
-  else slot.group.scale.set(1, 1, 1);
-
-  slot.torso.geometry = torsoGeos[(Math.random() * torsoGeos.length) | 0];
-  slot.headMesh.geometry = headGeos[(Math.random() * headGeos.length) | 0];
-  slot.headPivot.visible = true;
-  slot.torso.rotation.set(0, 0, 0);
-  slot.headPivot.rotation.set(0, 0, 0);
-  slot.armL.rotation.set(0, 0, 0);
-  slot.armR.rotation.set(0, 0, 0);
-  slot.legL.rotation.set(0, 0, 0);
-  slot.legR.rotation.set(0, 0, 0);
+  if (slot.mixer) slot.mixer.stopAllAction();
+  slot.current = null;
+  playZombieAnim(slot, fast ? 'Run_Arms' : 'Walk', 0);
   slot.group.updateMatrixWorld(true);
 
   playGroan(sx, sz, {
@@ -920,31 +891,6 @@ function spawnZombie() {
     minGap: 0.18
   });
   return true;
-}function spawnDebris(worldPos) {
-  let d = null;
-  for (let i = 0; i < debris.length; i++) {
-    if (!debris[i].active) { d = debris[i]; break; }
-  }
-  if (!d) return;
-  d.active = true;
-  d.life = 1.5;
-  d.group.visible = true;
-  d.group.position.copy(worldPos);
-  d.group.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-  const dx = worldPos.x - player.x;
-  const dz = worldPos.z - player.z;
-  const dist = Math.hypot(dx, dz) || 1;
-  d.vel.set(
-    (dx / dist) * (0.8 + Math.random()) + (Math.random() - 0.5) * 1.2,
-    2.6 + Math.random() * 1.4,
-    (dz / dist) * (0.8 + Math.random()) + (Math.random() - 0.5) * 1.2
-  );
-  d.spin.set(
-    (Math.random() - 0.5) * 9,
-    (Math.random() - 0.5) * 9,
-    (Math.random() - 0.5) * 9
-  );
-  d.headMesh.geometry = headGeos[(Math.random() * headGeos.length) | 0];
 }
 
 function killZombie(z, headshot) {
@@ -956,15 +902,12 @@ function killZombie(z, headshot) {
   z.stagger = 0;
 
   if (headshot) {
-    z.group.updateMatrixWorld(true);
-    z.headMesh.getWorldPosition(tmpVec);
-    spawnDebris(tmpVec);
-    z.headPivot.visible = false;
     state.score += 25;
     playPop(panFor(z.group.position.x, z.group.position.z), 0.42);
   } else {
     state.score += 10;
   }
+  playZombieAnim(z, 'Death', 0.06);
   updateScoreUI();
   playGroan(z.group.position.x, z.group.position.z, {
     pitch: 46 + Math.random() * 20,
@@ -992,9 +935,9 @@ function shoot() {
   const list = [];
   for (let i = 0; i < zombies.length; i++) {
     const z = zombies[i];
-    if (z.active && !z.dying) {
+    if (z.active && !z.dying && z.model) {
       z.group.updateMatrixWorld(true);
-      list.push(z.torso, z.headMesh, z.armL, z.armR, z.legL, z.legR);
+      z.model.traverse(function (o) { if (o.isMesh) list.push(o); });
     }
   }
   if (obstacleMesh && obstacleMesh.count > 0) list.push(obstacleMesh);
@@ -1009,7 +952,8 @@ function shoot() {
   const z = zombies[ud.zid];
   if (!z || !z.active || z.dying) return;
 
-  if (ud.part === 'head') {
+  const hitY = h.point.y - z.group.position.y;
+  if (hitY >= ZOMBIE_HEAD_Y) {
     killZombie(z, true);
   } else {
     z.hp -= 1;
@@ -1017,6 +961,8 @@ function shoot() {
     if (z.hp <= 0) {
       killZombie(z, false);
     } else {
+      z.reactT = 0.4;
+      playZombieAnim(z, 'HitReact', 0.06);
       crossHit();
       playNoise({
         dur: 0.07, freq: 240, q: 0.8, vol: 0.32,
@@ -1088,10 +1034,9 @@ function resetGame() {
     z.group.visible = false;
     z.group.position.y = 0;
     z.group.rotation.set(0, 0, 0);
-  }
-  for (let i = 0; i < debris.length; i++) {
-    debris[i].active = false;
-    debris[i].group.visible = false;
+    z.reactT = 0;
+    if (z.mixer) z.mixer.stopAllAction();
+    z.current = null;
   }
   waveState = 'idle';
   toSpawn = 0;
@@ -1152,13 +1097,10 @@ function updateZombies(dt) {
 
     if (z.dying) {
       z.deadT += dt;
-      const fall = Math.min(1, z.deadT / 0.45);
-      z.group.rotation.x = -fall * Math.PI / 2;
-      if (z.deadT > 1.4) z.group.position.y -= dt * 0.6;
+      if (z.mixer) z.mixer.update(dt);
       if (z.deadT > 2.2) {
         z.active = false;
         z.group.visible = false;
-        z.group.position.y = 0;
         z.group.rotation.set(0, 0, 0);
       }
       continue;
@@ -1168,13 +1110,11 @@ function updateZombies(dt) {
     const dz = player.z - z.group.position.z;
     const dist = Math.hypot(dx, dz) || 0.0001;
     z.group.rotation.y = Math.atan2(dx, dz);
+    if (z.mixer) z.mixer.update(dt);
 
     if (z.attackT >= 0) {
       z.attackT += dt;
       const p = Math.min(1, z.attackT / 0.45);
-      const swing = Math.sin(p * Math.PI);
-      z.armL.rotation.x = -Math.PI / 2 - swing * 1.15;
-      z.armR.rotation.x = -Math.PI / 2 - swing * 1.15;
       if (!z.attackHit && p >= 0.5) {
         z.attackHit = true;
         if (dist < 1.7 && state.mode === 'playing') {
@@ -1184,6 +1124,7 @@ function updateZombies(dt) {
       if (p >= 1) {
         z.attackT = -1;
         z.attackCd = 1.15;
+        playZombieAnim(z, z.fast ? 'Run_Arms' : 'Walk', 0.15);
       }
     } else {
       z.attackCd -= dt;
@@ -1206,6 +1147,7 @@ function updateZombies(dt) {
       if (dist < 1.2 && z.attackCd <= 0) {
         z.attackT = 0;
         z.attackHit = false;
+        playZombieAnim(z, 'Idle_Attack', 0.08);
         playGroan(z.group.position.x, z.group.position.z, {
           pitch: 96 + Math.random() * 30,
           dur: 0.34,
@@ -1215,24 +1157,16 @@ function updateZombies(dt) {
       }
 
       z.phase += dt * (2.2 + z.speed * 2.6);
-      const ph = z.phase;
-      const ampL = 0.5 * (1 + z.limp * 0.4);
-      const ampR = 0.38 * (1 - z.limp * 0.45);
-      z.legL.rotation.x = Math.sin(ph) * ampL;
-      z.legR.rotation.x = Math.sin(ph + Math.PI + z.limp * 1.2) * ampR;
-
-      const armSwing = 0.12 + (z.fast ? 0.1 : 0);
-      z.armL.rotation.x = -Math.PI / 2 + Math.sin(ph * 0.9 + 0.4) * armSwing;
-      z.armR.rotation.x = -Math.PI / 2 + Math.sin(ph * 0.9 + 1.7) * armSwing;
-      z.armL.rotation.z = -0.14 - Math.sin(ph * 0.5) * 0.05;
-      z.armR.rotation.z = 0.14 + Math.sin(ph * 0.5 + 1.2) * 0.05;
-
-      z.torso.rotation.x = z.lean + Math.sin(ph * 0.5) * 0.04;
-      z.torso.rotation.z = Math.sin(ph * 0.4) * 0.1 * z.limp;
-      z.headPivot.rotation.z = Math.sin(ph * 0.35) * 0.15 * z.limp;
-      z.headPivot.rotation.x = -z.lean * 0.7 + Math.sin(ph * 0.6) * 0.05;
-
-      z.group.position.y = Math.abs(Math.sin(ph * 0.5)) * 0.035;
+      if (z.reactT > 0) {
+        z.reactT -= dt;
+        if (z.reactT <= 0) playZombieAnim(z, z.fast ? 'Run_Arms' : 'Walk', 0.15);
+      }
+      if (z.actions) {
+        const gait = z.fast ? z.actions.Run_Arms : z.actions.Walk;
+        if (gait && z.current === gait) {
+          gait.setEffectiveTimeScale(Math.max(0.6, Math.min(1.9, z.speed / 1.25)));
+        }
+      }
     }
   }
 
@@ -1259,29 +1193,6 @@ function updateZombies(dt) {
         if (!collides(bx, b.group.position.z, 0.3)) b.group.position.x = bx;
         if (!collides(b.group.position.x, bz, 0.3)) b.group.position.z = bz;
       }
-    }
-  }
-}
-
-function updateDebris(dt) {
-  for (let i = 0; i < debris.length; i++) {
-    const d = debris[i];
-    if (!d.active) continue;
-    d.life -= dt;
-    d.vel.y -= 9.8 * dt;
-    d.group.position.addScaledVector(d.vel, dt);
-    if (d.group.position.y < 0.12) {
-      d.group.position.y = 0.12;
-      d.vel.y = -d.vel.y * 0.3;
-      d.vel.x *= 0.6;
-      d.vel.z *= 0.6;
-    }
-    d.group.rotation.x += d.spin.x * dt;
-    d.group.rotation.y += d.spin.y * dt;
-    d.group.rotation.z += d.spin.z * dt;
-    if (d.life <= 0) {
-      d.active = false;
-      d.group.visible = false;
     }
   }
 }
@@ -1340,7 +1251,6 @@ function update(dt) {
 
   updateWave(dt);
   updateZombies(dt);
-  updateDebris(dt);
 
   // Health regen
   if (state.health > 0 && state.health < 100 && state.time - state.lastDamage > 3.5) {
@@ -1695,25 +1605,28 @@ function makeAvatar(idx) {
   const group = new THREE.Group();
   group.rotation.order = 'YXZ';
   group.visible = false;
-  const mat = new THREE.MeshLambertMaterial({ color: PLAYER_COLORS[idx % PLAYER_COLORS.length] });
-  const trim = new THREE.MeshLambertMaterial({ color: 0x24272b });
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.6, 0.26), mat);
-  torso.position.y = 1.0;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), mat);
-  head.position.y = 1.46;
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.03), trim);
-  visor.position.set(0, 1.47, -0.13);
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 0.11), mat);
-  armL.position.set(-0.29, 0.98, 0);
-  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 0.11), mat);
-  armR.position.set(0.29, 0.98, 0);
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.62, 0.14), trim);
-  legL.position.set(-0.12, 0.31, 0);
-  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.62, 0.14), trim);
-  legR.position.set(0.12, 0.31, 0);
-  group.add(torso, head, visor, armL, armR, legL, legR);
   scene.add(group);
-  return { group, mat, label: null, labelText: '', taken: false, id: '' };
+  return {
+    group: group, mat: null, color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+    model: null, mixer: null, actions: null, current: null,
+    label: null, labelText: '', taken: false, id: ''
+  };
+}
+
+function attachAvatarModel(av) {
+  if (!zombieTemplate || av.model) return;
+  const m = cloneSkinned(zombieTemplate);
+  const mat = new THREE.MeshLambertMaterial({ map: zombieAtlas, color: av.color });
+  m.traverse(function (o) {
+    if (o.isMesh) { o.material = mat; o.frustumCulled = false; }
+  });
+  av.group.add(m);
+  av.model = m;
+  av.mat = mat;
+  av.mixer = new THREE.AnimationMixer(m);
+  av.actions = zombieActionSet(av.mixer);
+  av.current = null;
+  playZombieAnim(av, 'Idle', 0);
 }
 for (let i = 0; i < ROOM_MAX - 1; i++) avatarPool.push(makeAvatar(i));
 
@@ -1819,7 +1732,7 @@ function syncAvatars() {
     const info = byKey[av.id];
     if (!info) continue;
     const ci = (info.slot >= 0 && info.slot < ROOM_MAX) ? info.slot : 0;
-    av.mat.color.setHex(PLAYER_COLORS[ci % PLAYER_COLORS.length]);
+    if (av.mat) av.mat.color.setHex(PLAYER_COLORS[ci % PLAYER_COLORS.length]);
     setAvatarLabel(av, info.name, ci);
   }
 }
@@ -1863,7 +1776,7 @@ function bindAvatar(r) {
   av.id = r.id;
   av.group.visible = true;
   av.group.position.set(r.x, 0, r.z);
-  av.group.rotation.y = r.yaw;
+  av.group.rotation.y = r.yaw + Math.PI;
   r.av = av;
   syncAvatars();
 }
@@ -2015,8 +1928,18 @@ function updateRemotes(dt) {
     while (dyaw < -Math.PI) dyaw += Math.PI * 2;
     r.yaw += dyaw * k;
     if (r.av) {
+      const px = r.av.group.position.x;
+      const pz = r.av.group.position.z;
+      const moved = Math.hypot(r.x - px, r.z - pz) / Math.max(dt, 0.0001);
       r.av.group.position.set(r.x, 0, r.z);
-      r.av.group.rotation.y = r.yaw;
+      r.av.group.rotation.y = r.yaw + Math.PI;
+      if (r.av.mixer) {
+        r.av.mixer.update(dt);
+        const want = moved > 2.4 ? 'Run' : (moved > 0.3 ? 'Walk' : 'Idle');
+        if (r.av.actions && r.av.actions[want] && r.av.current !== r.av.actions[want]) {
+          playZombieAnim(r.av, want, 0.18);
+        }
+      }
     }
   }
 }
