@@ -2094,7 +2094,10 @@ function propFit(tpl, w, d) {
     const nw = Math.max(opts[i][0], 0.001);
     const nd = Math.max(opts[i][1], 0.001);
     const sc = Math.min(w / nw, d / nd);
-    const cost = Math.abs(Math.log((nw * sc) / w)) + Math.abs(Math.log((nd * sc) / d));
+    // fill the box, but stay close to the prop's real size: a barrel blown up to
+    // fill a four-metre block looks wrong, a crate or a car fits there instead
+    const fill = Math.abs(Math.log((nw * sc) / w)) + Math.abs(Math.log((nd * sc) / d));
+    const cost = fill + 1.5 * Math.abs(Math.log(sc));
     if (!best || cost < best.cost) best = { cost: cost, scale: sc, yaw: opts[i][2] };
   }
   return best;
@@ -2158,7 +2161,7 @@ function buildProps() {
       inst.receiveShadow = false;
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
-        const sc = Math.max(0.55, Math.min(3.6, p.fit.scale * 1.06));
+        const sc = Math.max(0.7, Math.min(2.4, p.fit.scale * 1.06));
         const longProp = (tpl.w / tpl.d > 1.4 || tpl.d / tpl.w > 1.4);
         const jitter = longProp ? 0.05 : 0.14;
         const yaw = p.fit.yaw + (Math.random() - 0.5) * jitter + (Math.random() < 0.5 ? Math.PI : 0);
