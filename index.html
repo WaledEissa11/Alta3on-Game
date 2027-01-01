@@ -1405,7 +1405,8 @@
       return s;
     }
 
-    function aliveChips(st) {
+    function aliveChips(st, showInfected) {
+      if (showInfected === undefined) showInfected = true;
       const alive = st.players.filter(function (p) { return p.alive; }).sort(function (a, b) { return a.seat - b.seat; });
       let chips = '';
       for (let i = 0; i < alive.length; i++) {
@@ -1413,7 +1414,7 @@
         let you = '';
         if (p.id === st.me.id) you = ' (أنت)';
         let inf = '';
-        if (p.infected === true) inf = ' 🦠';
+        if (showInfected && p.infected === true) inf = ' 🦠';
         chips += '<span class="chip">' + esc(p.emoji) + ' ' + esc(p.name) + you + inf + '</span>';
       }
       let s = '';
@@ -1523,7 +1524,9 @@
         main += '</div>';
       }
       main += '</div>';
-      const side = renderTeamPanel(st) + aliveChips(st);
+      let side = '';
+      if (revealedRole) side += renderTeamPanel(st);
+      side += aliveChips(st, revealedRole);
       return { main: main, side: side };
     }
 
