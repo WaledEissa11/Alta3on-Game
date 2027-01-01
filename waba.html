@@ -392,7 +392,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0d12);
 // the horizon colour is what the fog is, so the far buildings dissolve into it
 const HORIZON = 0x35322c;
-scene.fog = new THREE.FogExp2(HORIZON, 0.026);
+scene.fog = new THREE.FogExp2(HORIZON, 0.034);
 
 // Sky: one canvas texture on a dome. Gradient, faint stars, a moon with its glow.
 function makeSkyTexture() {
@@ -3464,11 +3464,7 @@ function buildProps() {
           inst.setColorAt(ci, new THREE.Color(carTones[ci % carTones.length]));
         }
         if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        if (inst.material && 'roughness' in inst.material) {
-          inst.material = inst.material.clone();
-          inst.material.roughness = 0.95;
-          inst.material.metalness = 0.05;
-        }
+        inst.material = new THREE.MeshLambertMaterial({ color: 0xffffff });
       }
       scene.add(inst);
       propBatches.push({ inst: inst, items: items });
