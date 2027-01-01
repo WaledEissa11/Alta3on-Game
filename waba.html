@@ -200,7 +200,7 @@
       </div>
       <p class="dim" id="room-msg"></p>
     </div>
-    <p class="credit">موديلات: Quaternius — CC0</p>
+    <p class="credit">موديلات: Quaternius و J-Toastie — CC BY 3.0</p>
   </div>
 </div>
 
@@ -351,7 +351,11 @@ while (placed < OBST_COUNT && guard < 600) {
 obstacleMesh.count = placed;
 obstacleMesh.instanceMatrix.needsUpdate = true;
 if (obstacleMesh.instanceColor) obstacleMesh.instanceColor.needsUpdate = true;
+// The boxes stay as the collision and bullet surface, exactly as before; the props
+// loaded further down are the visible stand-in for them.
+obstacleMesh.visible = false;
 scene.add(obstacleMesh);
+const boxObstacles = obstacles.slice();
 
 // Perimeter ruins (visual only)
 const perimCount = 26;
@@ -1471,6 +1475,7 @@ function beginGame() {
 }
 
 $('play').addEventListener('click', () => {
+  if (!propsReady) return;
   leaveRoom();
   beginGame();
 });
@@ -2026,6 +2031,7 @@ if (pnameEl) {
 }
 
 $('create').addEventListener('click', async function () {
+  if (!propsReady) return;
   const ok = await joinRoom(roomCodeNew(), playerName());
   if (ok) {
     try { localStorage.setItem('waba_name', playerName()); } catch (e) {}
@@ -2034,6 +2040,7 @@ $('create').addEventListener('click', async function () {
 });
 
 $('join').addEventListener('click', async function () {
+  if (!propsReady) return;
   const raw = (codeEl && codeEl.value) ? codeEl.value.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
   if (raw.length !== 4) {
     if (roomMsgEl) roomMsgEl.textContent = 'الكود ٤ حروف أو أرقام';
@@ -2050,6 +2057,175 @@ if (codeEl) {
   codeEl.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') $('join').click();
   });
+}
+
+
+// ===================== Props =====================
+// Six static models stand in for the ruined blocks. The collision boxes above are
+// untouched: this only changes what you see.
+const PROP_DEFS = [
+  { name: 'barrel', url: 'models/barrel.glb' },
+  { name: 'barrel_explosive', url: 'models/barrel_explosive.glb' },
+  { name: 'car', url: 'models/car.glb' },
+  { name: 'barrier', url: 'models/barrier.glb' },
+  { name: 'barrier_traffic', url: 'models/barrier_traffic.glb' },
+  { name: 'crate', url: 'models/crate.glb' }
+];
+const propTemplates = {};
+let propsReady = false;
+let propsPending = PROP_DEFS.length;
+
+function propLambert(src) {
+  const m = new THREE.MeshLambertMaterial({
+    color: (src && src.color) ? src.color.clone() : 0xffffff,
+    map: (src && src.map) ? src.map : null,
+    transparent: !!(src && src.transparent),
+    opacity: (src && typeof src.opacity === 'number') ? src.opacity : 1
+  });
+  if (src && src.side !== undefined) m.side = src.side;
+  return m;
+}
+
+// How well a prop fills a box, allowing a quarter turn. Lower is a better fit.
+function propFit(tpl, w, d) {
+  const opts = [[tpl.w, tpl.d, 0], [tpl.d, tpl.w, Math.PI / 2]];
+  let best = null;
+  for (let i = 0; i < opts.length; i++) {
+    const nw = Math.max(opts[i][0], 0.001);
+    const nd = Math.max(opts[i][1], 0.001);
+    const sc = Math.min(w / nw, d / nd);
+    const cost = Math.abs(Math.log((nw * sc) / w)) + Math.abs(Math.log((nd * sc) / d));
+    if (!best || cost < best.cost) best = { cost: cost, scale: sc, yaw: opts[i][2] };
+  }
+  return best;
+}
+
+function planProps() {
+  const names = [];
+  for (let i = 0; i < PROP_DEFS.length; i++) if (propTemplates[PROP_DEFS[i].name]) names.push(PROP_DEFS[i].name);
+  const plan = [];
+  const counts = {};
+  for (let i = 0; i < boxObstacles.length; i++) {
+    const b = boxObstacles[i];
+    const w = b.hx * 2, d = b.hz * 2;
+    let bestName = null, bestFit = null;
+    for (let k = 0; k < names.length; k++) {
+      const f = propFit(propTemplates[names[k]], w, d);
+      if (!bestFit || f.cost < bestFit.cost) { bestFit = f; bestName = names[k]; }
+    }
+    if (!bestName) continue;
+    plan.push({ x: b.x, z: b.z, w: w, d: d, type: bestName, fit: bestFit });
+    counts[bestName] = (counts[bestName] || 0) + 1;
+  }
+  // make sure every type shows up somewhere: give a missing type the box it fits best
+  for (let pass = 0; pass < 3; pass++) {
+    let missing = null;
+    for (let k = 0; k < names.length; k++) if (!counts[names[k]]) { missing = names[k]; break; }
+    if (!missing) break;
+    let bestI = -1, bestC = 1e9;
+    for (let i = 0; i < plan.length; i++) {
+      const f = propFit(propTemplates[missing], plan[i].w, plan[i].d);
+      if (f.cost < bestC) { bestC = f.cost; bestI = i; }
+    }
+    if (bestI < 0) break;
+    counts[plan[bestI].type]--;
+    plan[bestI].type = missing;
+    plan[bestI].fit = propFit(propTemplates[missing], plan[bestI].w, plan[bestI].d);
+    counts[missing] = (counts[missing] || 0) + 1;
+  }
+  return plan;
+}
+
+function buildProps() {
+  const plan = planProps();
+  const byType = {};
+  for (let i = 0; i < plan.length; i++) {
+    const p = plan[i];
+    if (!byType[p.type]) byType[p.type] = [];
+    byType[p.type].push(p);
+  }
+  const place = new THREE.Object3D();
+  for (const type in byType) {
+    const tpl = propTemplates[type];
+    const list = byType[type];
+    const meshes = [];
+    tpl.scene.traverse(function (o) { if (o.isMesh && o.geometry) meshes.push(o); });
+    for (let mi = 0; mi < meshes.length; mi++) {
+      const src = meshes[mi];
+      const inst = new THREE.InstancedMesh(src.geometry, src.material, list.length);
+      inst.frustumCulled = false;
+      inst.castShadow = false;
+      inst.receiveShadow = false;
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        const sc = Math.max(0.55, Math.min(3.6, p.fit.scale * 1.06));
+        const longProp = (tpl.w / tpl.d > 1.4 || tpl.d / tpl.w > 1.4);
+        const jitter = longProp ? 0.05 : 0.14;
+        const yaw = p.fit.yaw + (Math.random() - 0.5) * jitter + (Math.random() < 0.5 ? Math.PI : 0);
+        place.position.set(p.x, -tpl.minY * sc, p.z);
+        place.rotation.set(0, yaw, 0);
+        place.scale.setScalar(sc);
+        place.updateMatrix();
+        inst.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(place.matrix, src.matrixWorld));
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      scene.add(inst);
+    }
+  }
+}
+
+const startButtons = [$('play'), $('create'), $('join')];
+for (let i = 0; i < startButtons.length; i++) {
+  if (startButtons[i]) startButtons[i].dataset.label = startButtons[i].textContent;
+}
+function setStartLoading(on) {
+  for (let i = 0; i < startButtons.length; i++) {
+    const b = startButtons[i];
+    if (!b) continue;
+    b.disabled = !!on;
+    b.textContent = on ? '…جارٍ التحميل' : (b.dataset.label || b.textContent);
+  }
+}
+if (startButtons.length) setStartLoading(true);
+
+const propLoader = new GLTFLoader();
+for (let i = 0; i < PROP_DEFS.length; i++) {
+  (function (def) {
+    propLoader.load(def.url, function (gltf) {
+      const root = gltf.scene;
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const lam = {};
+      root.traverse(function (o) {
+        if (!o.isMesh) return;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        const src = o.material;
+        if (Array.isArray(src)) {
+          o.material = src.map(function (mm) { const key = mm.uuid; if (!lam[key]) lam[key] = propLambert(mm); return lam[key]; });
+        } else if (src) {
+          if (!lam[src.uuid]) lam[src.uuid] = propLambert(src);
+          o.material = lam[src.uuid];
+        }
+      });
+      propTemplates[def.name] = {
+        scene: root,
+        minY: box.min.y,
+        w: Math.max(box.max.x - box.min.x, 0.001),
+        d: Math.max(box.max.z - box.min.z, 0.001),
+        h: box.max.y - box.min.y
+      };
+      propsPending--;
+      if (propsPending <= 0) {
+        propsReady = true;
+        buildProps();
+        setStartLoading(false);
+      }
+    }, undefined, function () {
+      propsPending--;
+      if (propsPending <= 0) { propsReady = true; setStartLoading(false); }
+    });
+  })(PROP_DEFS[i]);
 }
 
 // ===================== Init =====================
