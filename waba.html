@@ -80,6 +80,18 @@
   }
   body.touch #fire { display: flex; }
   #fire:active { background: rgba(176,42,34,.38); }
+  #role-chip { margin-top: 9px; font-size: 12px; color: rgba(230,225,211,.6); line-height: 1.6; }
+  #role-chip b { color: #e6e1d3; font-weight: 600; }
+  #ability {
+    display: none; position: fixed; left: 22px; bottom: 22px; z-index: 14;
+    padding: 12px 18px; border-radius: 4px;
+    border: 1.5px solid rgba(230,225,211,.42); background: rgba(176,42,34,.18);
+    color: rgba(230,225,211,.92); font-family: 'Cairo', sans-serif; font-size: 13.5px;
+    font-weight: 600; line-height: 1; touch-action: none; cursor: pointer;
+  }
+  #ability.show { display: block; }
+  #ability:active { background: rgba(176,42,34,.4); }
+  #roundend h2, #reveal h2 { font-size: clamp(22px, 4.4vh, 32px); }
   #portrait {
     display: none; width: fit-content; margin: 0 auto 16px; padding: 6px 14px;
     background: rgba(230,225,211,.05); border: 1px solid rgba(230,225,211,.16);
@@ -169,6 +181,24 @@
     <div id="score-label">النقاط ٠</div>
     <div id="room-line"></div>
     <div id="roster"></div>
+    <div id="role-chip"></div>
+  </div>
+</div>
+
+<button id="ability" type="button">استخدم القدرة</button>
+
+<div id="reveal" class="overlay">
+  <div class="panel">
+    <p class="dim" id="reveal-round"></p>
+    <h2 id="reveal-role"></h2>
+    <p class="dim" id="reveal-desc"></p>
+  </div>
+</div>
+
+<div id="roundend" class="overlay">
+  <div class="panel">
+    <h2 id="roundend-text"></h2>
+    <p class="dim" id="roundend-why"></p>
   </div>
 </div>
 
@@ -214,6 +244,7 @@
     <h2>انتهى الليل</h2>
     <p class="dim" id="death-wave"></p>
     <p class="dim" id="death-score"></p>
+    <p class="dim" id="death-hint"></p>
     <button id="restart" type="button">من جديد</button>
   </div>
 </div>
@@ -226,6 +257,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createRoles, ROLES } from './roles.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm';
 
 const $ = (id) => document.getElementById(id);
@@ -243,6 +275,16 @@ const fireBtn = $('fire');
 const damageEl = $('damage');
 const pauseEl = $('pause');
 const deathEl = $('death');
+const deathHintEl = $('death-hint');
+const roleChipEl = $('role-chip');
+const abilityEl = $('ability');
+const revealEl = $('reveal');
+const revealRoundEl = $('reveal-round');
+const revealRoleEl = $('reveal-role');
+const revealDescEl = $('reveal-desc');
+const roundEndEl = $('roundend');
+const roundEndTextEl = $('roundend-text');
+const roundEndWhyEl = $('roundend-why');
 const startEl = $('start');
 const deathWaveEl = $('death-wave');
 const deathScoreEl = $('death-score');
@@ -1052,6 +1094,11 @@ function die() {
   }
   chapterEl.classList.remove('show');
   state.chapterT = 0;
+  if (rolesMgr) {
+    rolesMgr.notifyDowned(myId);
+    try { channel.send({ type: 'broadcast', event: 'downed', payload: { id: myId } }); } catch (e) {}
+  }
+  if (deathHintEl) deathHintEl.textContent = rolesMgr ? 'لو في طبيب في الفريق، يقدر ينعشك.' : '';
   deathWaveEl.textContent = 'وصلت إلى ' + arabicNight(state.wave);
   deathScoreEl.textContent = 'النقاط ' + toAr(state.score);
   deathEl.classList.add('show');
@@ -1140,6 +1187,7 @@ function updateWave(dt) {
       restTimer = 2.8;
       state.score += 15 * state.wave;
       updateScoreUI();
+      if (rolesMgr && !roundResult && (state.wave - rolesWaveStart) >= ROUND_WAVES) rolesEndRoundByWaves();
     }
   } else if (waveState === 'rest') {
     restTimer -= dt;
@@ -1525,6 +1573,7 @@ function beginGame() {
   last = performance.now();
   startLoop();
   if (!isTouch) requestLock();
+  if (rolesMgr) rolesStartRound(1);
 }
 
 $('play').addEventListener('click', () => {
@@ -1623,6 +1672,7 @@ function loop(now) {
 
   updateRemotes(dt);
   updatePropCulling(dt);
+  if (rolesMgr) rolesMgr.tick(dt);
   renderer.render(scene, camera);
 }
 
@@ -1895,6 +1945,7 @@ function renderRoster() {
     row.style.color = '#' + colourFor(ci, p.color).toString(16).padStart(6, '0');
     rosterEl.appendChild(row);
   }
+  if (rolesMgr) { rolesMgr.setRoster(rolesRosterIds()); updateRoleUI(); }
   syncAvatars();
 }
 
@@ -1939,6 +1990,7 @@ function onRemotePos(p) {
 }
 
 function leaveRoom() {
+  rolesTeardown();
   if (channel) {
     try { channel.unsubscribe(); } catch (e) {}
     try { if (sb) sb.removeChannel(channel); } catch (e) {}
@@ -1991,7 +2043,15 @@ async function joinRoom(code, name) {
       if (msg && msg.key) dropRemote(msg.key);
       renderRoster();
     })
-    .on('broadcast', { event: 'pos' }, function (msg) { if (msg) onRemotePos(msg.payload); });
+    .on('broadcast', { event: 'pos' }, function (msg) { if (msg) onRemotePos(msg.payload); })
+    .on('broadcast', { event: 'roles' }, function (msg) { if (rolesMgr && msg && msg.payload) rolesMgr.handleBroadcast(msg.payload); })
+    .on('broadcast', { event: 'downed' }, function (msg) {
+      const id = msg && msg.payload && msg.payload.id;
+      if (!id || !rolesMgr) return;
+      rolesMgr.notifyDowned(id);
+      if (id !== myId) downedRemotes.add(id);
+      updateRoleUI();
+    });
 
   const status = await new Promise(function (resolve) {
     let done = false;
@@ -2011,6 +2071,7 @@ async function joinRoom(code, name) {
 
   myName = name;
   myT = Date.now() + Math.random();
+  rolesSetup();
   try { await channel.track(myPresence()); } catch (e) {}
   await Promise.race([firstSync, new Promise(function (res) { setTimeout(res, 1600); })]);
   await new Promise(function (res) { setTimeout(res, 600); });
@@ -2083,6 +2144,181 @@ function updateRemotes(dt) {
       }
     }
   }
+}
+
+// ===================== Roles (co-op) =====================
+// The role module is pure and deterministic: every client computes the same roles
+// from the room code plus the round number, and only actions travel over the wire.
+const ROLE_TEXT = {
+  sheriff: { name: 'الشريف', desc: 'طلقة واحدة. لو أصابت الخاين يسقط فورًا، ولو أصابت بريئًا يسقط البريء.' },
+  doctor: { name: 'الطبيب', desc: 'إنعاشتان. ترجّع لاعبًا ساقطًا للعب، وما تقدر تنعش نفسك.' },
+  traitor: { name: 'الخاين', desc: 'تشتغل في الخفاء. لو سقط كل الفريق، تفوز.' },
+  survivor: { name: 'ناجٍ', desc: 'ما عندك قدرة. اصمد مع الفريق حتى آخر موجة.' }
+};
+const WIN_TEXT = { survivor: 'فاز الناجون', traitor: 'فاز الخاين' };
+const ROUND_WAVES = 3;
+
+let rolesMgr = null;
+let rolesRound = 0;
+let rolesWaveStart = 0;
+let roundResult = null;
+const downedRemotes = new Set();
+
+function rolesRosterIds() {
+  const list = presenceList();
+  const ids = [];
+  for (let i = 0; i < list.length; i++) ids.push(list[i].key);
+  return ids;
+}
+
+function abilityTargetId() {
+  if (!rolesMgr) return null;
+  const role = rolesMgr.getMyRole();
+  const st = rolesMgr.getAbilityState();
+  if (role === ROLES.SHERIFF) {
+    if (!st || st.sheriffShot <= 0) return null;
+    let best = null, bd = 1e9;
+    remotes.forEach(function (r) {
+      const d = Math.hypot(r.x - player.x, r.z - player.z);
+      if (d < bd) { bd = d; best = r.id; }
+    });
+    return best;
+  }
+  if (role === ROLES.DOCTOR) {
+    if (!st || st.doctorRevives <= 0) return null;
+    const it = downedRemotes.values().next();
+    return (it && !it.done) ? it.value : null;
+  }
+  return null;
+}
+
+function updateRoleUI() {
+  if (!roleChipEl || !abilityEl) return;
+  if (!rolesMgr) {
+    roleChipEl.textContent = '';
+    abilityEl.classList.remove('show');
+    return;
+  }
+  const role = rolesMgr.getMyRole();
+  const t = ROLE_TEXT[role];
+  const st = rolesMgr.getAbilityState() || {};
+  let extra = '';
+  if (role === ROLES.SHERIFF) extra = ' — طلقة ' + toAr(st.sheriffShot || 0);
+  if (role === ROLES.DOCTOR) extra = ' — إنعاش ' + toAr(st.doctorRevives || 0);
+  roleChipEl.innerHTML = t ? ('<b>' + t.name + '</b>' + extra) : '';
+  const target = abilityTargetId();
+  abilityEl.dataset.target = target || '';
+  abilityEl.classList.toggle('show', !!target && state.mode === 'playing');
+}
+
+function showRoleReveal(payload) {
+  if (!revealEl) return;
+  const role = payload && payload.myRole;
+  const t = ROLE_TEXT[role];
+  revealRoundEl.textContent = 'الجولة ' + toAr((payload && payload.round) || 1);
+  revealRoleEl.textContent = t ? ('دورك: ' + t.name) : 'دورك: ناجٍ';
+  revealDescEl.textContent = t ? t.desc : '';
+  revealEl.classList.add('show');
+  setTimeout(function () { revealEl.classList.remove('show'); }, 4000);
+}
+
+function reviveLocal() {
+  state.mode = 'playing';
+  state.paused = false;
+  state.health = 100;
+  state.lastDamage = -10;
+  updateHealthUI();
+  deathEl.classList.remove('show');
+  last = performance.now();
+  startLoop();
+}
+
+function showRoundEnd(payload) {
+  if (roundResult || !roundEndEl) return;
+  roundResult = payload || { winner: 'survivor', reason: 'waves_cleared' };
+  roundEndTextEl.textContent = WIN_TEXT[roundResult.winner] || 'انتهت الجولة';
+  roundEndWhyEl.textContent = roundResult.reason === 'all_others_downed'
+    ? 'سقط كل الفريق'
+    : (roundResult.reason === 'traitor_eliminated' || roundResult.reason === 'sheriff_judged_traitor' ? 'سقط الخاين' : 'خلصت موجات الجولة');
+  roundEndEl.classList.add('show');
+  if (abilityEl) abilityEl.classList.remove('show');
+  setTimeout(function () {
+    roundEndEl.classList.remove('show');
+    roundResult = null;
+    if (rolesMgr && (state.mode === 'playing' || state.mode === 'dead')) rolesStartRound(rolesRound + 1);
+  }, 5000);
+}
+
+function onRoleEvent(evt, payload) {
+  if (evt === 'round_start') {
+    showRoleReveal(payload);
+  } else if (evt === 'round_end') {
+    showRoundEnd(payload);
+  } else if (evt === 'doctor_revive') {
+    if (payload && payload.targetId) {
+      downedRemotes.delete(payload.targetId);
+      if (payload.targetId === myId) reviveLocal();
+    }
+  } else if (evt === 'sheriff_judgment') {
+    if (payload && payload.targetId === myId && state.mode !== 'dead') die();
+  } else if (evt === 'player_downed') {
+    if (payload && payload.id && payload.id !== myId) downedRemotes.add(payload.id);
+  }
+  updateRoleUI();
+}
+
+function rolesStartRound(n) {
+  if (!rolesMgr) return;
+  rolesRound = n;
+  rolesWaveStart = state.wave;
+  if (state.mode === 'dead') reviveLocal();
+  const ids = rolesRosterIds();
+  rolesMgr.setRoster(ids);
+  rolesMgr.startRound(n, ids);
+  updateRoleUI();
+}
+
+function rolesEndRoundByWaves() {
+  if (!rolesMgr || roundResult) return;
+  showRoundEnd({ winner: 'survivor', reason: 'waves_cleared' });
+}
+
+function rolesSetup() {
+  rolesTeardown();
+  if (!channel) return;
+  rolesMgr = createRoles({
+    myId: myId,
+    roomCode: roomCode,
+    sendBroadcast: function (msg) {
+      try { channel.send({ type: 'broadcast', event: 'roles', payload: msg }); } catch (e) {}
+    },
+    onEvent: onRoleEvent
+  });
+  rolesMgr.setRoster(rolesRosterIds());
+  updateRoleUI();
+}
+
+function rolesTeardown() {
+  rolesMgr = null;
+  rolesRound = 0;
+  rolesWaveStart = 0;
+  roundResult = null;
+  downedRemotes.clear();
+  if (roleChipEl) roleChipEl.textContent = '';
+  if (abilityEl) abilityEl.classList.remove('show');
+  if (revealEl) revealEl.classList.remove('show');
+  if (roundEndEl) roundEndEl.classList.remove('show');
+}
+
+if (abilityEl) {
+  abilityEl.addEventListener('click', function (e) {
+    e.preventDefault();
+    if (!rolesMgr) return;
+    const target = abilityEl.dataset.target;
+    if (!target) return;
+    rolesMgr.useAbility(target);
+    updateRoleUI();
+  });
 }
 
 function playerName() {
