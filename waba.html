@@ -2103,6 +2103,15 @@ function propFit(tpl, w, d) {
   return best;
 }
 
+function pickPropKind(w, d) {
+  const long = Math.max(w, d), short = Math.min(w, d), ratio = long / short;
+  if (ratio >= 1.45 && long >= 2.8) return 'car';
+  if (ratio >= 1.45 && long >= 1.9) return Math.random() < 0.5 ? 'barrier_traffic' : 'barrier';
+  if (long >= 2.4) return 'crate';
+  if (long >= 1.6) return Math.random() < 0.45 ? 'crate' : 'barrel';
+  return Math.random() < 0.72 ? 'barrel' : 'barrel_explosive';
+}
+
 function planProps() {
   const names = [];
   for (let i = 0; i < PROP_DEFS.length; i++) if (propTemplates[PROP_DEFS[i].name]) names.push(PROP_DEFS[i].name);
@@ -2111,22 +2120,19 @@ function planProps() {
   for (let i = 0; i < boxObstacles.length; i++) {
     const b = boxObstacles[i];
     const w = b.hx * 2, d = b.hz * 2;
-    let bestName = null, bestFit = null;
-    for (let k = 0; k < names.length; k++) {
-      const f = propFit(propTemplates[names[k]], w, d);
-      if (!bestFit || f.cost < bestFit.cost) { bestFit = f; bestName = names[k]; }
-    }
-    if (!bestName) continue;
-    plan.push({ x: b.x, z: b.z, w: w, d: d, type: bestName, fit: bestFit });
-    counts[bestName] = (counts[bestName] || 0) + 1;
+    let type = pickPropKind(w, d);
+    if (!propTemplates[type]) type = names[0];
+    plan.push({ x: b.x, z: b.z, w: w, d: d, type: type, fit: propFit(propTemplates[type], w, d) });
+    counts[type] = (counts[type] || 0) + 1;
   }
   // make sure every type shows up somewhere: give a missing type the box it fits best
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 4; pass++) {
     let missing = null;
     for (let k = 0; k < names.length; k++) if (!counts[names[k]]) { missing = names[k]; break; }
     if (!missing) break;
     let bestI = -1, bestC = 1e9;
     for (let i = 0; i < plan.length; i++) {
+      if (counts[plan[i].type] <= 1) continue;
       const f = propFit(propTemplates[missing], plan[i].w, plan[i].d);
       if (f.cost < bestC) { bestC = f.cost; bestI = i; }
     }
@@ -2161,7 +2167,7 @@ function buildProps() {
       inst.receiveShadow = false;
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
-        const sc = Math.max(0.7, Math.min(2.4, p.fit.scale * 1.06));
+        const sc = Math.max(0.75, Math.min(2.2, p.fit.scale * 1.04));
         const longProp = (tpl.w / tpl.d > 1.4 || tpl.d / tpl.w > 1.4);
         const jitter = longProp ? 0.05 : 0.14;
         const yaw = p.fit.yaw + (Math.random() - 0.5) * jitter + (Math.random() < 0.5 ? Math.PI : 0);
