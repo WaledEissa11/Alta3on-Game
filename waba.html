@@ -826,6 +826,10 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
   gun.add(holder);
   muzzleFlash.position.set(0, size.y * 0.06 * sc, -longest * 0.5 * sc);
   vmReady = true;
+  setTimeout(function () {
+    const b = new THREE.Box3().setFromObject(gun);
+    document.title = 'DBG ' + JSON.stringify({ sx: +size.x.toFixed(2), sy: +size.y.toFixed(2), sz: +size.z.toFixed(2), sc: +sc.toFixed(3), ry: +holder.rotation.y.toFixed(2), bx: +(b.max.x - b.min.x).toFixed(2), bz: +(b.max.z - b.min.z).toFixed(2), by: +(b.max.y - b.min.y).toFixed(2) });
+  }, 800);
 }, undefined, function () {});// ===================== State / Player =====================
 const player = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0 };
 const state = {
