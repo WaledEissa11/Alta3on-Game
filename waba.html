@@ -2225,7 +2225,7 @@ function bakeProp(root) {
   const geos = [];
   root.traverse(function (o) {
     if (!o.isMesh || !o.geometry) return;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const g = o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
     if (g.attributes.uv) g.deleteAttribute('uv');
     if (g.attributes.uv1) g.deleteAttribute('uv1');
@@ -2243,6 +2243,10 @@ function bakeProp(root) {
     geos.push(g);
   });
   if (!geos.length) return null;
+  // keep the index buffers when every primitive has one: that is most of the vertex work saved
+  if (geos.some(function (g) { return !g.index; })) {
+    for (let i = 0; i < geos.length; i++) if (geos[i].index) geos[i] = geos[i].toNonIndexed();
+  }
   if (geos.length === 1) return geos[0];
   return mergeGeometries(geos, false) || null;
 }
