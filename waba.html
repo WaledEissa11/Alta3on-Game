@@ -446,6 +446,38 @@ const zombies = [];
 let zombieTemplate = null;
 let zombieAtlas = null;
 let zombieClips = null;
+let zombieScale = 1;
+let zombieLift = 0;
+// the new model ships five clips under a Zombie prefix; map them to the names the game drives
+const ZOMBIE_CLIP_ALIASES = {
+  ZombieIdle: 'Idle',
+  ZombieWalk: 'Walk',
+  ZombieRun: 'Run_Arms',
+  ZombieBite: 'Idle_Attack',
+  ZombieCrawl: 'Death'
+};
+
+// One material, so one place to grade it: drain the palette and push it towards
+// a dead grey-green instead of the cheerful green it ships with.
+function deadenedTexture(src) {
+  const img = src && src.image;
+  if (!img || !img.width) return src;
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const ctx = c.getContext('2d');
+  try { ctx.filter = 'saturate(0.32) brightness(0.88)'; } catch (e) {}
+  ctx.drawImage(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = src.flipY;
+  tex.wrapS = src.wrapS;
+  tex.wrapT = src.wrapT;
+  tex.magFilter = src.magFilter;
+  tex.minFilter = src.minFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
 let modelReady = false;
 
 function zombieActionSet(mixer) {
@@ -484,6 +516,8 @@ function attachZombieModel(z) {
       o.frustumCulled = false;
     }
   });
+  m.scale.setScalar(zombieScale);
+  m.position.y = zombieLift;
   z.group.add(m);
   z.model = m;
   z.mixer = new THREE.AnimationMixer(m);
@@ -509,17 +543,26 @@ for (let i = 0; i < ZOMBIE_POOL; i++) zombies.push(createZombieSlot(i));
 
 new GLTFLoader().load('models/zombie.glb', function (gltf) {
   zombieTemplate = gltf.scene;
+  zombieTemplate.updateMatrixWorld(true);
   zombieClips = {};
   for (let i = 0; i < gltf.animations.length; i++) {
     const clip = gltf.animations[i];
-    zombieClips[clip.name.split('|').pop()] = clip;
+    const raw = clip.name.split('|').pop();
+    zombieClips[ZOMBIE_CLIP_ALIASES[raw] || raw] = clip;
   }
+  // the model arrives at its own scale; bring it to the height the game already uses
+  const zbox = new THREE.Box3().setFromObject(zombieTemplate);
+  const zh = Math.max(zbox.max.y - zbox.min.y, 0.001);
+  zombieScale = ZOMBIE_HEIGHT / zh;
+  zombieLift = -zbox.min.y * zombieScale;
   zombieTemplate.traverse(function (o) {
     if (o.isMesh) {
       o.castShadow = false;
       o.receiveShadow = false;
-      if (o.material && o.material.map && !zombieAtlas) zombieAtlas = o.material.map;
-      o.material = new THREE.MeshLambertMaterial({ map: (o.material && o.material.map) || null });
+      const src = o.material;
+      const map = (src && src.map) ? deadenedTexture(src.map) : null;
+      if (map) zombieAtlas = map;
+      o.material = new THREE.MeshLambertMaterial({ map: map, color: 0x8a8f7d });
     }
   });
   modelReady = true;
