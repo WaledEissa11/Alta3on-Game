@@ -465,7 +465,7 @@
 
     const EMOJIS = ['😀','😎','🤠','🥶','🤡','👻','🐱','🐶','🦊','🐼','🦁','🐸','🦉','🐙','🐢','🦄','🐝','🐺'];
     const KEY = { name: 'plague_name', emoji: 'plague_emoji', room: 'plague_room_id', pending: 'plague_pending_code' };
-    const PHASE_DURATIONS = { role_reveal: 10000, night: 25000, dawn: 8000, hinting: 40000, voting: 25000 };
+    const PHASE_DURATIONS = { role_reveal: 25000, night: 25000, dawn: 8000, hinting: 40000, voting: 25000 };
     const TIMER_COLORS = { role_reveal: '#8b5cf6', night: '#6366f1', dawn: '#f59e0b', hinting: '#3b82f6', voting: '#ef4444' };
 
     const store = {
@@ -826,6 +826,7 @@
         revealedRole = false;
         pendingNightAction = null;
         pendingVoteTarget = null;
+        if (newState.room.phase === 'role_reveal') resolvedGuards = new Set();
         let hd = '';
         if (newState.me && newState.me.hint) hd = newState.me.hint;
         if (newState.room.phase === 'hinting') hintDraft = hd;
