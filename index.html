@@ -1849,8 +1849,14 @@
           if (infected) return 'الطاعون الأصلي 🦠';
           return 'الطاعون الأصلي (اتعالج) 🛡️';
         }
-        if (role === 'doctor') return 'الدكتور 💉';
-        if (role === 'sheriff') return 'الشريف 🔫';
+        if (role === 'doctor') {
+          if (infected) return 'الدكتور 💉 🦠';
+          return 'الدكتور 💉';
+        }
+        if (role === 'sheriff') {
+          if (infected) return 'الشريف 🔫 🦠';
+          return 'الشريف 🔫';
+        }
         if (infected) return 'مواطن مصاب 🦠';
         return 'مواطن 🙂';
       }
