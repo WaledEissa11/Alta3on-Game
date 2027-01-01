@@ -2590,10 +2590,8 @@ function rolesAdoptRound(payload) {
   // an adopting client measures the round from the wave it came in at, so the
   // round is ROUND_WAVES long for it too
   if (roundChanged) rolesWaveStart = state.wave;
-  if (!gameStarted) {
-    closeLobby();
-    beginGame();
-  }
+  closeLobby();
+  if (!gameStarted) beginGame();
   rolesMgr.setRoster(rolesFrozenIds);
   rolesMgr.startRound(r, rolesFrozenIds);
   // anyone the round roster does not name sits this round out and plays from the next
