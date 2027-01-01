@@ -2328,7 +2328,8 @@ function rolesAdoptRound(payload) {
   if (!isFinite(r)) return;
   const roster = Array.isArray(payload.roster) ? payload.roster.slice() : [];
   if (r < rolesRound) return;
-  if (r === rolesRound && !rolesSpectating) return;
+  const same = roster.length === rolesFrozenIds.length && roster.every(function (v, i) { return v === rolesFrozenIds[i]; });
+  if (r === rolesRound && !rolesSpectating && same) return;
   rolesRound = r;
   rolesFrozenIds = roster;
   rolesMgr.setRoster(rolesFrozenIds);
