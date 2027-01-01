@@ -81,11 +81,9 @@
   body.touch #fire { display: flex; }
   #fire:active { background: rgba(176,42,34,.38); }
   #portrait {
-    display: none; position: fixed; left: 50%; top: 8px;
-    transform: translateX(-50%); z-index: 30; pointer-events: none;
-    background: rgba(11,12,13,.65); border: 1px solid rgba(230,225,211,.14);
-    padding: 7px 14px; font-size: 12.5px; color: rgba(230,225,211,.78);
-    white-space: nowrap;
+    display: none; width: fit-content; margin: 0 auto 16px; padding: 6px 14px;
+    background: rgba(230,225,211,.05); border: 1px solid rgba(230,225,211,.16);
+    font-size: 12.5px; color: rgba(230,225,211,.75); white-space: nowrap;
   }
   @media (orientation: portrait) and (max-width: 950px) {
     #portrait { display: block; }
@@ -178,12 +176,12 @@
 
 <div id="joy"><div id="joy-knob"></div></div>
 <button id="fire" type="button">إطلاق</button>
-<div id="portrait">أدر الهاتف أفقيًا لتجربة أفضل</div>
 
 <div id="start" class="overlay show">
   <div class="panel">
     <h1>الوباء</h1>
     <div class="rule"></div>
+    <div id="portrait">أدر الهاتف أفقيًا لتجربة أفضل</div>
     <p class="story">
       انتشر الوباء، وخلت المدينة من كل شيء.<br>
       لم يبقَ في الشوارع أحد غيرك.<br>
