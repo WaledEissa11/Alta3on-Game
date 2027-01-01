@@ -82,7 +82,7 @@
     transform: translate(-50%, -50%);
   }
   #fire {
-    display: none; position: fixed; right: 22px; bottom: 22px;
+    display: none; position: fixed; right: 22px; top: 64px;
     width: 86px; height: 86px; border-radius: 50%;
     border: 1.5px solid rgba(230,225,211,.42);background: rgba(176,42,34,.18); color: rgba(230,225,211,.9);
     padding: 0; font-family: 'Cairo', sans-serif; font-size: 14px;
@@ -95,7 +95,7 @@
   #role-chip { margin-top: 9px; font-size: 12px; color: rgba(230,225,211,.6); line-height: 1.6; }
   #role-chip b { color: #e6e1d3; font-weight: 600; }
   #ability {
-    display: none; position: fixed; left: 22px; bottom: 22px; z-index: 14;
+    display: none; position: fixed; right: 22px; top: 162px; z-index: 14;
     padding: 12px 18px; border-radius: 4px;
     border: 1.5px solid rgba(230,225,211,.42); background: rgba(176,42,34,.18);
     color: rgba(230,225,211,.92); font-family: 'Cairo', sans-serif; font-size: 13.5px;
@@ -103,6 +103,16 @@
   }
   #ability.show { display: block; }
   #ability:active { background: rgba(176,42,34,.4); }
+  #pausebtn {
+    display: none; position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 14;
+    width: 42px; height: 32px; border-radius: 4px; padding: 0;
+    border: 1.5px solid rgba(230,225,211,.36); background: rgba(11,12,13,.5);
+    color: rgba(230,225,211,.82); font-family: 'Cairo', sans-serif; font-size: 10.5px;
+    font-weight: 600; line-height: 1; align-items: center; justify-content: center;
+    touch-action: none; cursor: pointer;
+  }
+  body.touch #pausebtn { display: flex; }
+  #leaveroom { display: none; margin-top: 10px; }
   #knownroles {
     position: fixed; left: 12px; top: 96px; z-index: 11; display: none;
     background: rgba(11,12,13,.82); border: 1px solid rgba(176,42,34,.5);
@@ -257,6 +267,7 @@
 
 <div id="joy"><div id="joy-knob"></div></div>
 <button id="fire" type="button">إطلاق</button>
+<button id="pausebtn" type="button">إيقاف</button>
 
 <div id="start" class="overlay show">
   <div class="panel">
@@ -306,6 +317,7 @@
     <p class="dim" id="death-score"></p>
     <p class="dim" id="death-hint"></p>
     <button id="restart" type="button">من جديد</button>
+    <button id="leaveroom" type="button" class="ghost">اخرج للقائمة</button>
   </div>
 </div>
 
@@ -748,34 +760,66 @@ new GLTFLoader().load('models/player.glb', function (gltf) {
   }
 }, undefined, function () {});
 
-// ===================== Weapon =====================
+// ===================== Weapon viewmodel =====================
+// The weapon has its own scene and its own camera and is drawn after the world
+// with the depth buffer cleared, so the world can never clip it. Its placement
+// comes from the viewport aspect, so it keeps the same corner and the same
+// share of the screen on 844x390, 1280x720 and 390x844.
+const vmScene = new THREE.Scene();
+const vmCamera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.01, 4);
+// its own light, dim and cool: the camera point light stays with the world
+vmScene.add(new THREE.AmbientLight(0x7c808a, 0.9));
+const vmKey = new THREE.DirectionalLight(0xd9d2bf, 0.6);
+vmKey.position.set(-0.7, 1.1, 0.8);
+vmScene.add(vmKey);
+
 const gun = new THREE.Group();
-gun.position.set(0.21, -0.19, -0.32);
-camera.add(gun);
-
-const gunMatA = new THREE.MeshLambertMaterial({ color: 0x33373c });
-const gunMatB = new THREE.MeshLambertMaterial({ color: 0x454b52 });
-
-const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.075, 0.34), gunMatA);
-gunBody.position.set(0, 0, -0.1);
-gun.add(gunBody);
-
-const gunBarrel = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.3), gunMatB);
-gunBarrel.position.set(0, 0.015, -0.38);
-gun.add(gunBarrel);
-
-const gunGrip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.14, 0.07), gunMatA);
-gunGrip.position.set(0, -0.09, 0.02);
-gunGrip.rotation.x = -0.25;
-gun.add(gunGrip);
-
+vmScene.add(gun);
+const gunMat = new THREE.MeshLambertMaterial({ color: 0x14161a });
 const muzzleFlash = new THREE.Mesh(
-  new THREE.BoxGeometry(0.075, 0.075, 0.03),
+  new THREE.BoxGeometry(0.05, 0.05, 0.02),
   new THREE.MeshBasicMaterial({ color: 0xe6e1d3, fog: false, transparent: true, opacity: 0.95 })
 );
-muzzleFlash.position.set(0, 0.015, -0.54);
 muzzleFlash.visible = false;
-gun.add(muzzleFlash);// ===================== State / Player =====================
+gun.add(muzzleFlash);
+
+const VM_DIST = 1;
+const vmBase = { x: 0.34, y: -0.36, z: -VM_DIST, rx: 0.06, ry: 0.22, rz: -0.03 };
+let vmReady = false;
+
+function vmPlace() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const halfH = Math.tan((vmCamera.fov * Math.PI / 180) / 2) * VM_DIST;
+  const halfW = halfH * aspect;
+  vmCamera.aspect = aspect;
+  vmCamera.updateProjectionMatrix();
+  vmBase.x = halfW * 0.42;
+  vmBase.y = -halfH * 0.5;
+  gun.position.set(vmBase.x, vmBase.y, vmBase.z);
+  gun.rotation.set(vmBase.rx, vmBase.ry, vmBase.rz);
+}
+vmPlace();
+window.addEventListener('resize', vmPlace);
+
+new GLTFLoader().load('models/rifle.glb', function (gltf) {
+  const model = gltf.scene;
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const mid = new THREE.Vector3();
+  box.getCenter(mid);
+  model.position.sub(mid);
+  model.traverse(function (o) {
+    if (o.isMesh) o.material = gunMat;
+  });
+  const halfH = Math.tan((vmCamera.fov * Math.PI / 180) / 2) * VM_DIST;
+  const halfW = halfH * (window.innerWidth / Math.max(1, window.innerHeight));
+  const longest = Math.max(size.x, size.z, 0.001);
+  model.scale.setScalar((halfW * 1.05) / longest);
+  gun.add(model);
+  muzzleFlash.position.set(0, size.y * 0.06, -longest * 0.5 * ((halfW * 1.05) / longest));
+  vmReady = true;
+}, undefined, function () {});// ===================== State / Player =====================
 const player = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0 };
 const state = {
   mode: 'start', paused: false,
@@ -1363,7 +1407,16 @@ function die() {
     rolesMgr.notifyDowned(myId);
     try { channel.send({ type: 'broadcast', event: 'downed', payload: { id: myId } }); } catch (e) {}
   }
-  if (deathHintEl) deathHintEl.textContent = rolesMgr ? 'لو في طبيب في الفريق، يقدر ينعشك.' : '';
+  // in co-op a downed player waits for the doctor: an instant local restart
+  // would leave the team seeing a ghost that is already up
+  const coopDown = !!rolesMgr && !rolesSpectating;
+  const restartEl = $('restart');
+  const leaveEl = $('leaveroom');
+  if (restartEl) restartEl.style.display = coopDown ? 'none' : '';
+  if (leaveEl) leaveEl.style.display = coopDown ? '' : 'none';
+  if (deathHintEl) deathHintEl.textContent = coopDown
+    ? 'استنى الإنعاش — الطبيب يقدر يرجعك، أو اخرج للقائمة.'
+    : '';
   deathWaveEl.textContent = 'وصلت إلى ' + arabicNight(state.wave);
   deathScoreEl.textContent = 'النقاط ' + toAr(state.score);
   deathEl.classList.add('show');
@@ -1627,8 +1680,8 @@ function update(dt) {
     state.health = Math.min(100, state.health + 7 * dt);
     updateHealthUI();
   }// Gun transform
-  gun.position.set(0.21, -0.19 - state.gunKick * 0.15, -0.32 + state.gunKick);
-  gun.rotation.x = -state.gunKick * 1.2;
+  gun.position.set(vmBase.x, vmBase.y - state.gunKick * 0.06, vmBase.z + state.gunKick * 0.7);
+  gun.rotation.x = vmBase.rx - state.gunKick * 1.1;
 }
 
 // ===================== Pause / Resume / Landscape =====================
@@ -1928,6 +1981,22 @@ $('resume').addEventListener('click', () => {
   resumeGame();
 });
 
+$('pausebtn').addEventListener('click', function () {
+  if (state.paused) resumeGame();
+  else pauseGame();
+});
+
+$('leaveroom').addEventListener('click', function () {
+  leaveRoom();
+  deathEl.classList.remove('show');
+  hudEl.classList.remove('show');
+  if (abilityEl) abilityEl.classList.remove('show');
+  if (knownEl) knownEl.classList.remove('show');
+  state.mode = 'start';
+  state.paused = false;
+  if (startEl) startEl.classList.add('show');
+});
+
 $('restart').addEventListener('click', () => {
   deathEl.classList.remove('show');
   ensureAudioRunning();
@@ -2017,6 +2086,13 @@ function loop(now) {
   updatePropCulling(dt);
   if (rolesMgr) rolesMgr.tick(dt);
   renderer.render(scene, camera);
+  // the weapon is a second pass on top of the world
+  if (vmReady) {
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(vmScene, vmCamera);
+    renderer.autoClear = true;
+  }
 }
 
 function startLoop() {
