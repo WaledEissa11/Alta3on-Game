@@ -1622,6 +1622,7 @@ function loop(now) {
   }
 
   updateRemotes(dt);
+  updatePropCulling(dt);
   renderer.render(scene, camera);
 }
 
@@ -2246,6 +2247,32 @@ function bakeProp(root) {
   return mergeGeometries(geos, false) || null;
 }
 
+const PROP_DRAW_DIST = 20;
+const propBatches = [];
+let propCullAcc = 0;
+
+function updatePropCulling(dt) {
+  if (!propBatches.length) return;
+  propCullAcc += dt;
+  if (propCullAcc < 0.2) return;
+  propCullAcc = 0;
+  const cx = camera.position.x, cz = camera.position.z;
+  const lim = PROP_DRAW_DIST * PROP_DRAW_DIST;
+  for (let b = 0; b < propBatches.length; b++) {
+    const batch = propBatches[b];
+    const items = batch.items;
+    let k = 0;
+    for (let i = 0; i < items.length; i++) {
+      const dx = items[i].x - cx, dz = items[i].z - cz;
+      if (dx * dx + dz * dz > lim) continue;
+      batch.inst.setMatrixAt(k, items[i].m);
+      k++;
+    }
+    if (batch.inst.count !== k) batch.inst.count = k;
+    batch.inst.instanceMatrix.needsUpdate = true;
+  }
+}
+
 function buildProps() {
   const plan = planProps();
   const byType = {};
@@ -2264,27 +2291,35 @@ function buildProps() {
     } else {
       tpl.scene.traverse(function (o) { if (o.isMesh && o.geometry) meshes.push(o); });
     }
+    const items = [];
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      const capSc = (type === 'crate') ? Math.min(2.2, 1.1 / Math.max(tpl.w, tpl.d)) : 2.2;
+      const sc = Math.max(0.5, Math.min(capSc, p.fit.scale * 1.04));
+      const longProp = (tpl.w / tpl.d > 1.4 || tpl.d / tpl.w > 1.4);
+      const jitter = longProp ? 0.05 : 0.14;
+      const yaw = p.fit.yaw + (Math.random() - 0.5) * jitter + (Math.random() < 0.5 ? Math.PI : 0);
+      place.position.set(p.x, -tpl.minY * sc, p.z);
+      place.rotation.set(0, yaw, 0);
+      place.scale.setScalar(sc);
+      place.updateMatrix();
+      items.push({ x: p.x, z: p.z, m: place.matrix.clone() });
+    }
     for (let mi = 0; mi < meshes.length; mi++) {
       const src = meshes[mi];
-      const inst = new THREE.InstancedMesh(src.geometry, src.material, list.length);
+      const inst = new THREE.InstancedMesh(src.geometry, src.material, items.length);
       inst.frustumCulled = false;
       inst.castShadow = false;
       inst.receiveShadow = false;
-      for (let i = 0; i < list.length; i++) {
-        const p = list[i];
-        const capSc = (type === 'crate') ? Math.min(2.2, 1.1 / Math.max(tpl.w, tpl.d)) : 2.2;
-        const sc = Math.max(0.5, Math.min(capSc, p.fit.scale * 1.04));
-        const longProp = (tpl.w / tpl.d > 1.4 || tpl.d / tpl.w > 1.4);
-        const jitter = longProp ? 0.05 : 0.14;
-        const yaw = p.fit.yaw + (Math.random() - 0.5) * jitter + (Math.random() < 0.5 ? Math.PI : 0);
-        place.position.set(p.x, -tpl.minY * sc, p.z);
-        place.rotation.set(0, yaw, 0);
-        place.scale.setScalar(sc);
-        place.updateMatrix();
-        inst.setMatrixAt(i, src.baked ? place.matrix.clone() : new THREE.Matrix4().multiplyMatrices(place.matrix, src.matrixWorld));
+      const local = new THREE.Matrix4();
+      for (let i = 0; i < items.length; i++) {
+        if (src.baked) local.copy(items[i].m);
+        else local.multiplyMatrices(items[i].m, src.matrixWorld);
+        inst.setMatrixAt(i, local);
       }
       inst.instanceMatrix.needsUpdate = true;
       scene.add(inst);
+      propBatches.push({ inst: inst, items: items });
     }
   }
 }
