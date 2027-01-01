@@ -2182,7 +2182,11 @@ function abilityTargetId() {
       const d = Math.hypot(r.x - player.x, r.z - player.z);
       if (d < bd) { bd = d; best = r.id; }
     });
-    return best;
+    if (best) return best;
+    // a peer whose position has not arrived yet is still a valid target
+    const list = presenceList();
+    for (let i = 0; i < list.length; i++) if (list[i].key !== myId) return list[i].key;
+    return null;
   }
   if (role === ROLES.DOCTOR) {
     if (!st || st.doctorRevives <= 0) return null;
