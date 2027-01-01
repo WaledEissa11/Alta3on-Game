@@ -122,6 +122,28 @@
   }
   button:active { transform: scale(.98); }
   button:focus-visible { outline: 2px solid #b02a22; outline-offset: 3px; }
+  #room-line { font-size: 11.5px; font-weight: 600; color: rgba(230,225,211,.55); letter-spacing: .1em; margin-top: 8px; }
+  #roster { font-size: 11.5px; line-height: 1.75; margin-top: 3px; }
+  .field { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 12px; }
+  .field span { font-size: 12.5px; color: #8f8b80; }
+  input[type=text] {
+    font-family: 'Cairo', sans-serif; font-size: 15px;
+    background: rgba(230,225,211,.06); color: #e6e1d3;
+    border: 1px solid rgba(230,225,211,.22); border-radius: 2px;
+    padding: 8px 12px; width: 148px; text-align: center;
+    outline: none; -webkit-appearance: none;
+  }
+  input[type=text]:focus { border-color: rgba(176,42,34,.7); }
+  #code { width: 92px; text-transform: uppercase; letter-spacing: .22em; font-weight: 600; }
+  #room-actions { display: flex; flex-direction: column; gap: 10px; align-items: center; margin-top: 16px; width: 100%; }
+  .ghost {
+    background: transparent; color: #e6e1d3;
+    border: 1px solid rgba(230,225,211,.34);
+    padding: 11px 24px; font-size: 15px; font-weight: 600;
+  }
+  .ghost:active { background: rgba(230,225,211,.1); }
+  .code-row { display: flex; gap: 8px; align-items: center; justify-content: center; }
+  #room-msg { font-size: 12.5px; color: #c08a4a; min-height: 18px; margin: 10px 0 0; }
   @media (max-height: 440px) {
     .panel h1 { font-size: 26px; margin-bottom: 8px; }
     .rule { margin-bottom: 12px; }
@@ -146,6 +168,8 @@
   <div id="hud-left">
     <div id="wave-label">الليلة ١</div>
     <div id="score-label">النقاط ٠</div>
+    <div id="room-line"></div>
+    <div id="roster"></div>
   </div>
 </div>
 
@@ -167,7 +191,16 @@
       اصمد حتى آخر ضوء.
     </p>
     <p class="controls" id="controls"></p>
-    <button id="play" type="button">ابدأ الليل</button>
+    <div class="field"><span>اسمك</span><input id="pname" type="text" maxlength="12" autocomplete="off" /></div>
+    <button id="play" type="button">العب لوحدك</button>
+    <div id="room-actions">
+      <button id="create" type="button" class="ghost">ابدأ غرفة</button>
+      <div class="code-row">
+        <input id="code" type="text" maxlength="4" autocomplete="off" placeholder="الكود" />
+        <button id="join" type="button" class="ghost">ادخل بكود</button>
+      </div>
+      <p class="dim" id="room-msg"></p>
+    </div>
   </div>
 </div>
 
@@ -187,6 +220,7 @@
 
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
@@ -1038,6 +1072,11 @@ function resetGame() {
   player.x = 0;
   player.z = 0;
   player.yaw = 0;
+  if (netSlot) {
+    player.x = netSlot.x;
+    player.z = netSlot.z;
+    player.yaw = netSlot.yaw;
+  }
   player.pitch = 0;
   player.bob = 0;
 
@@ -1509,7 +1548,7 @@ document.addEventListener('pointerdown', () => {
 }, { passive: true });
 
 // ===================== Buttons =====================
-$('play').addEventListener('click', () => {
+function beginGame() {
   initAudio();
   ensureAudioRunning();
   startEl.classList.remove('show');
@@ -1521,6 +1560,11 @@ $('play').addEventListener('click', () => {
   last = performance.now();
   startLoop();
   if (!isTouch) requestLock();
+}
+
+$('play').addEventListener('click', () => {
+  leaveRoom();
+  beginGame();
 });
 
 $('resume').addEventListener('click', () => {
@@ -1610,11 +1654,341 @@ function loop(now) {
     camera.rotation.set(player.pitch, player.yaw + Math.sin(state.time * 0.15) * 0.06, 0);
   }
 
+  updateRemotes(dt);
   renderer.render(scene, camera);
 }
 
 function startLoop() {
   if (!rafId) rafId = requestAnimationFrame(loop);
+}
+
+// ===================== Co-op (Supabase Realtime) =====================
+const SUPABASE_URL = 'https://lilgmxaqboktonshqddd.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxpbGdteGFxYm9rdG9uc2hxZGRkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0MDY3MTksImV4cCI6MjExMzk4MjcxOX0.ygWq08ADGr3OiFSk7a5jWbB3X1Drjxi3y_Y7lavPL70';
+const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ROOM_MAX = 4;
+const PLAYER_COLORS = [0x8fb2d9, 0xd9a05b, 0x8fd99a, 0xd98fb2];
+const SEND_EVERY = 0.105;
+const REMOTE_TIMEOUT = 1000;
+
+const roomLineEl = $('room-line');
+const rosterEl = $('roster');
+const pnameEl = $('pname');
+const codeEl = $('code');
+const roomMsgEl = $('room-msg');
+
+let sb = null;
+let channel = null;
+let myId = '';
+let roomCode = '';
+let netSlot = null;
+let netJoined = false;
+let sendAcc = 0;
+const remotes = new Map();
+const avatarPool = [];
+
+function makeAvatar(idx) {
+  const group = new THREE.Group();
+  group.rotation.order = 'YXZ';
+  group.visible = false;
+  const mat = new THREE.MeshLambertMaterial({ color: PLAYER_COLORS[idx % PLAYER_COLORS.length] });
+  const trim = new THREE.MeshLambertMaterial({ color: 0x24272b });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.6, 0.26), mat);
+  torso.position.y = 1.0;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), mat);
+  head.position.y = 1.46;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.03), trim);
+  visor.position.set(0, 1.47, -0.13);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 0.11), mat);
+  armL.position.set(-0.29, 0.98, 0);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 0.11), mat);
+  armR.position.set(0.29, 0.98, 0);
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.62, 0.14), trim);
+  legL.position.set(-0.12, 0.31, 0);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.62, 0.14), trim);
+  legR.position.set(0.12, 0.31, 0);
+  group.add(torso, head, visor, armL, armR, legL, legR);
+  scene.add(group);
+  return { group, mat, label: null, labelText: '', taken: false, id: '' };
+}
+for (let i = 0; i < ROOM_MAX - 1; i++) avatarPool.push(makeAvatar(i));
+
+function setAvatarLabel(av, text, slot) {
+  if (av.labelText === text) return;
+  av.labelText = text;
+  if (av.label) {
+    av.group.remove(av.label);
+    if (av.label.material.map) av.label.material.map.dispose();
+    av.label.material.dispose();
+    av.label = null;
+  }
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.font = '600 34px Cairo, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(11,12,13,.6)';
+  ctx.fillRect(0, 8, 256, 48);
+  ctx.fillStyle = '#' + PLAYER_COLORS[slot % PLAYER_COLORS.length].toString(16).padStart(6, '0');
+  ctx.fillText(text, 128, 34);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, fog: false }));
+  spr.scale.set(1.15, 0.29, 1);
+  spr.position.set(0, 1.92, 0);
+  av.group.add(spr);
+  av.label = spr;
+}
+
+function slotPos(slot) {
+  const a = (slot % ROOM_MAX) * (Math.PI / 2) + Math.PI / 4;
+  const r = 4;
+  const x = Math.sin(a) * r;
+  const z = Math.cos(a) * r;
+  return { x: x, z: z, yaw: Math.atan2(x, z) };
+}
+
+function roomCodeNew() {
+  let s = '';
+  for (let i = 0; i < 4; i++) s += ROOM_ALPHABET[(Math.random() * ROOM_ALPHABET.length) | 0];
+  return s;
+}
+
+function presenceList() {
+  const out = [];
+  if (!channel) return out;
+  let st = {};
+  try { st = channel.presenceState() || {}; } catch (e) { return out; }
+  for (const key in st) {
+    const arr = st[key];
+    if (!arr || !arr.length) continue;
+    const m = arr[arr.length - 1] || {};
+    out.push({ key: key, name: m.name || 'لاعب', slot: (m.slot | 0) });
+  }
+  out.sort(function (a, b) { return (a.slot - b.slot) || (a.key < b.key ? -1 : 1); });
+  return out;
+}
+
+function syncAvatars() {
+  const list = presenceList();
+  const byKey = {};
+  for (let i = 0; i < list.length; i++) byKey[list[i].key] = list[i];
+  for (let i = 0; i < avatarPool.length; i++) {
+    const av = avatarPool[i];
+    if (!av.taken || !av.id) continue;
+    const info = byKey[av.id];
+    if (!info) continue;
+    av.mat.color.setHex(PLAYER_COLORS[info.slot % PLAYER_COLORS.length]);
+    setAvatarLabel(av, info.name, info.slot);
+  }
+}
+
+function renderRoster() {
+  if (!netJoined) {
+    roomLineEl.textContent = '';
+    rosterEl.textContent = '';
+    return;
+  }
+  roomLineEl.textContent = 'الغرفة ' + roomCode;
+  const list = presenceList();
+  rosterEl.textContent = '';
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    const row = document.createElement('div');
+    row.textContent = p.name + (p.key === myId ? ' (أنت)' : '');
+    row.style.color = '#' + PLAYER_COLORS[p.slot % PLAYER_COLORS.length].toString(16).padStart(6, '0');
+    rosterEl.appendChild(row);
+  }
+  syncAvatars();
+}
+
+function dropRemote(id) {
+  const r = remotes.get(id);
+  if (!r) return;
+  if (r.av) { r.av.group.visible = false; r.av.taken = false; r.av.id = ''; }
+  remotes.delete(id);
+}
+
+function bindAvatar(r) {
+  let av = null;
+  for (let i = 0; i < avatarPool.length; i++) {
+    if (!avatarPool[i].taken) { av = avatarPool[i]; break; }
+  }
+  if (!av) return;
+  av.taken = true;
+  av.id = r.id;
+  av.group.visible = true;
+  av.group.position.set(r.x, 0, r.z);
+  av.group.rotation.y = r.yaw;
+  r.av = av;
+  syncAvatars();
+}
+
+function onRemotePos(p) {
+  if (!p || !p.id || p.id === myId) return;
+  if (typeof p.x !== 'number' || typeof p.z !== 'number') return;
+  let r = remotes.get(p.id);
+  if (!r) {
+    r = { id: p.id, x: p.x, z: p.z, yaw: (typeof p.y === 'number' ? p.y : 0), tx: p.x, tz: p.z, tyaw: (typeof p.y === 'number' ? p.y : 0), seen: performance.now(), av: null };
+    remotes.set(p.id, r);
+    bindAvatar(r);
+  }
+  r.tx = p.x;
+  r.tz = p.z;
+  r.tyaw = (typeof p.y === 'number' ? p.y : r.tyaw);
+  r.seen = performance.now();
+}
+
+function leaveRoom() {
+  if (channel) {
+    try { channel.unsubscribe(); } catch (e) {}
+    try { if (sb) sb.removeChannel(channel); } catch (e) {}
+    channel = null;
+  }
+  const ids = Array.from(remotes.keys());
+  for (let i = 0; i < ids.length; i++) dropRemote(ids[i]);
+  remotes.clear();
+  netJoined = false;
+  roomCode = '';
+  netSlot = null;
+  sendAcc = 0;
+  for (let i = 0; i < avatarPool.length; i++) {
+    const av = avatarPool[i];
+    av.group.visible = false;
+    av.taken = false;
+    av.id = '';
+  }
+  if (roomLineEl) roomLineEl.textContent = '';
+  if (rosterEl) rosterEl.textContent = '';
+}
+
+async function joinRoom(code, name) {
+  leaveRoom();
+  if (roomMsgEl) roomMsgEl.textContent = 'جارٍ الاتصال…';
+  if (!sb) {
+    sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+  }
+  roomCode = code;
+  myId = 'p' + Math.random().toString(36).slice(2, 10);
+  channel = sb.channel('waba-room-' + code, {
+    config: { broadcast: { self: false, ack: false }, presence: { key: myId } }
+  });
+  channel
+    .on('presence', { event: 'sync' }, function () { renderRoster(); })
+    .on('presence', { event: 'join' }, function () { renderRoster(); })
+    .on('presence', { event: 'leave' }, function (msg) {
+      if (msg && msg.key) dropRemote(msg.key);
+      renderRoster();
+    })
+    .on('broadcast', { event: 'pos' }, function (msg) { if (msg) onRemotePos(msg.payload); });
+
+  const status = await new Promise(function (resolve) {
+    let done = false;
+    const finish = function (s) { if (!done) { done = true; resolve(s); } };
+    try {
+      channel.subscribe(function (s) {
+        if (s === 'SUBSCRIBED' || s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') finish(s);
+      });
+    } catch (e) { finish('ERROR'); }
+    setTimeout(function () { finish('SLOW'); }, 12000);
+  });
+  if (status !== 'SUBSCRIBED') {
+    if (roomMsgEl) roomMsgEl.textContent = 'تعذر الاتصال بالغرفة، جرب تاني';
+    leaveRoom();
+    return false;
+  }
+
+  const others = presenceList().filter(function (p) { return p.key !== myId; }).length;
+  if (others >= ROOM_MAX) {
+    if (roomMsgEl) roomMsgEl.textContent = 'الغرفة مليانة (٤ لاعبين)';
+    leaveRoom();
+    return false;
+  }
+  const slot = others;
+  netSlot = slotPos(slot);
+  netJoined = true;
+  try {
+    await channel.track({ name: name, slot: slot });
+  } catch (e) {}
+  if (roomMsgEl) roomMsgEl.textContent = '';
+  renderRoster();
+  return true;
+}
+
+function updateRemotes(dt) {
+  if (netJoined && channel) {
+    sendAcc += dt;
+    if (sendAcc >= SEND_EVERY) {
+      sendAcc = 0;
+      try {
+        channel.send({ type: 'broadcast', event: 'pos', payload: {
+          id: myId,
+          x: Math.round(player.x * 100) / 100,
+          z: Math.round(player.z * 100) / 100,
+          y: Math.round(player.yaw * 1000) / 1000
+        } });
+      } catch (e) {}
+    }
+  }
+  const now = performance.now();
+  const list = Array.from(remotes.values());
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    if (now - r.seen > REMOTE_TIMEOUT) { dropRemote(r.id); continue; }
+    const k = Math.min(1, dt * 12);
+    r.x += (r.tx - r.x) * k;
+    r.z += (r.tz - r.z) * k;
+    let dyaw = r.tyaw - r.yaw;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    r.yaw += dyaw * k;
+    if (r.av) {
+      r.av.group.position.set(r.x, 0, r.z);
+      r.av.group.rotation.y = r.yaw;
+    }
+  }
+}
+
+function playerName() {
+  let n = (pnameEl && pnameEl.value) ? pnameEl.value.trim() : '';
+  if (!n) n = 'لاعب';
+  if (n.length > 12) n = n.slice(0, 12);
+  return n;
+}
+
+try {
+  const savedName = localStorage.getItem('waba_name');
+  if (pnameEl) pnameEl.value = savedName || 'لاعب';
+} catch (e) {}
+
+$('create').addEventListener('click', async function () {
+  const ok = await joinRoom(roomCodeNew(), playerName());
+  if (ok) {
+    try { localStorage.setItem('waba_name', playerName()); } catch (e) {}
+    beginGame();
+  }
+});
+
+$('join').addEventListener('click', async function () {
+  const raw = (codeEl && codeEl.value) ? codeEl.value.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+  if (raw.length !== 4) {
+    if (roomMsgEl) roomMsgEl.textContent = 'الكود ٤ حروف أو أرقام';
+    return;
+  }
+  const ok = await joinRoom(raw, playerName());
+  if (ok) {
+    try { localStorage.setItem('waba_name', playerName()); } catch (e) {}
+    beginGame();
+  }
+});
+
+if (codeEl) {
+  codeEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('join').click();
+  });
 }
 
 // ===================== Init =====================
