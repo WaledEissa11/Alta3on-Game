@@ -1223,6 +1223,47 @@
       }
     }
 
+    async function skipHint() {
+      if (actionInFlight) return;
+      if (!state) return;
+      if (!roomId) return;
+      actionInFlight = true;
+      render();
+      try {
+        await callRpc('plague_skip_hint', {
+          p_room_id: roomId,
+          p_round: state.room.round_number
+        });
+        editingHint = false;
+        await refetchState(true);
+      } catch (e) {
+        toast(mapError(e), 'error');
+      } finally {
+        actionInFlight = false;
+        render();
+      }
+    }
+
+    async function skipAllHints() {
+      if (actionInFlight) return;
+      if (!state) return;
+      if (!roomId) return;
+      actionInFlight = true;
+      render();
+      try {
+        await callRpc('plague_skip_all_hints', {
+          p_room_id: roomId,
+          p_round: state.room.round_number
+        });
+        await refetchState(true);
+      } catch (e) {
+        toast(mapError(e), 'error');
+      } finally {
+        actionInFlight = false;
+        render();
+      }
+    }
+
     async function castVote(targetId) {
       if (actionInFlight) return;
       if (!state) return;
@@ -1702,6 +1743,9 @@
       let composer = '';
       if (!me.alive) {
         composer = '<div class="notice">أنت ميت — متقدرش تبعت تلميح. بتتفرج بس.</div>';
+      } else if (me.hint_status === 'skipped' && !editingHint) {
+        composer = '<div class="notice">تخطيت التلميح — استنى باقي اللاعبين.</div>';
+        composer += '<button class="btn btn-ghost btn-sm" data-action="hint-edit">اكتب تلميح بدل كده</button>';
       } else if (me.hint_status === 'submitted' && !editingHint) {
         let hintVal = '';
         if (me.hint) hintVal = me.hint;
@@ -1731,6 +1775,11 @@
         composer += '</div>';
         composer += '<input id="hint-input" type="text" maxlength="60" placeholder="تلميح قصير عن شكوكك أو دفاعك..." value="' + esc(val) + '" autocomplete="off" />';
         composer += '<button id="hint-submit-btn" class="btn btn-primary btn-block" data-action="hint-submit" ' + dis + '>' + btnText + '</button>';
+        if (me.hint_status === 'pending') {
+          let disSkip = '';
+          if (actionInFlight) disSkip = 'disabled';
+          composer += '<button class="btn btn-ghost btn-sm" data-action="hint-skip" ' + disSkip + ' style="margin-top:6px">تخطي التلميح</button>';
+        }
         composer += '<div class="muted small" style="margin-top:4px">ينفع تعدّل قبل ما الوقت يخلص.</div>';
       }
 
@@ -1738,6 +1787,11 @@
       main += '<div class="card">';
       main += renderPhaseHeader(st, 'التلميح', 'الجولة ' + st.room.round_number + ' — كل حي يكتب تلميح قصير');
       main += composer;
+      if (me.is_host) {
+        let disAll = '';
+        if (actionInFlight) disAll = 'disabled';
+        main += '<button class="btn btn-ghost btn-sm" data-action="hint-skip-all" ' + disAll + ' style="margin-top:6px">تخطي كل التلميحات (للمضيف)</button>';
+      }
       main += '</div>';
 
       let listHtml = '';
@@ -2149,6 +2203,16 @@
         return;
       }
 
+      if (act === 'hint-skip') {
+        if (actionInFlight) return;
+        await skipHint();
+        return;
+      }
+      if (act === 'hint-skip-all') {
+        if (actionInFlight) return;
+        await skipAllHints();
+        return;
+      }
       if (act === 'night-action') {
         if (actionInFlight) return;
         const kind = btn.dataset.kind;
