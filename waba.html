@@ -25,7 +25,7 @@
   }
   #vignette {
     position: fixed; inset: 0; pointer-events: none; z-index: 6;
-    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(0,0,0,.42) 100%);
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,.28) 100%);
   }
   #damage {
     position: fixed; inset: 0; pointer-events: none; z-index: 7;
@@ -81,8 +81,8 @@
   body.touch #fire { display: flex; }
   #fire:active { background: rgba(176,42,34,.38); }
   #portrait {
-    display: none; position: fixed; left: 50%; bottom: 16px;
-    transform: translateX(-50%); z-index: 9; pointer-events: none;
+    display: none; position: fixed; left: 50%; top: 8px;
+    transform: translateX(-50%); z-index: 30; pointer-events: none;
     background: rgba(11,12,13,.65); border: 1px solid rgba(230,225,211,.14);
     padding: 7px 14px; font-size: 12.5px; color: rgba(230,225,211,.78);
     white-space: nowrap;
@@ -191,7 +191,7 @@
       اصمد حتى آخر ضوء.
     </p>
     <p class="controls" id="controls"></p>
-    <div class="field"><span>اسمك</span><input id="pname" type="text" maxlength="12" autocomplete="off" /></div>
+    <div class="field"><span>اسمك</span><input id="pname" type="text" maxlength="12" autocomplete="off" dir="rtl" placeholder="اكتب اسمك" /></div>
     <button id="play" type="button">العب لوحدك</button>
     <div id="room-actions">
       <button id="create" type="button" class="ghost">ابدأ غرفة</button>
@@ -267,12 +267,12 @@ const camera = new THREE.PerspectiveCamera(74, window.innerWidth / Math.max(1, w
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const hemi = new THREE.HemisphereLight(0xd8d2c0, 0x4a463e, 2.8);
+const hemi = new THREE.HemisphereLight(0xd8d2c0, 0x4a463e, 4.0);
 scene.add(hemi);
-const dirLight = new THREE.DirectionalLight(0xe8e1ce, 2.0);
+const dirLight = new THREE.DirectionalLight(0xe8e1ce, 2.6);
 dirLight.position.set(-8, 16, 8);
 scene.add(dirLight);
-const playerLight = new THREE.PointLight(0xd9d2bf, 9, 18, 1.7);
+const playerLight = new THREE.PointLight(0xd9d2bf, 14, 24, 1.7);
 playerLight.position.set(0, 0.2, -0.2);
 camera.add(playerLight);
 
@@ -288,7 +288,7 @@ function collides(x, z, r) {
 }
 
 const groundGeo = new THREE.PlaneGeometry(80, 80, 1, 1);
-const groundMat = new THREE.MeshLambertMaterial({ color: 0x2c3036 });
+const groundMat = new THREE.MeshLambertMaterial({ color: 0x393e46 });
 const ground = new THREE.Mesh(groundGeo, groundMat);
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
@@ -315,7 +315,7 @@ const OBST_COUNT = 42;
 const obstGeo = new THREE.BoxGeometry(1, 1, 1);
 const obstMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const obstacleMesh = new THREE.InstancedMesh(obstGeo, obstMat, OBST_COUNT);
-const obstColors = [0x2f3338, 0x383c42, 0x272b2f, 0x41464d];
+const obstColors = [0x3d4249, 0x494e56, 0x33383d, 0x555b64];
 let placed = 0;
 let guard = 0;
 while (placed < OBST_COUNT && guard < 600) {
@@ -350,7 +350,7 @@ scene.add(obstacleMesh);
 
 // Perimeter ruins (visual only)
 const perimCount = 26;
-const perimMat = new THREE.MeshLambertMaterial({ color: 0x1e2226 });
+const perimMat = new THREE.MeshLambertMaterial({ color: 0x272c31 });
 const perimMesh = new THREE.InstancedMesh(obstGeo, perimMat, perimCount);
 for (let i = 0; i < perimCount; i++) {
   const a = (i / perimCount) * Math.PI * 2;
@@ -1618,11 +1618,12 @@ function applyQuality() {
   if (quality === 1) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
   } else if (quality === 2) {
-    scene.fog.far = 38;
-    camera.far = 44;
+    // Cull distance only: the fog stays where it is so the far scene keeps its brightness.
+    camera.far = 46;
     camera.updateProjectionMatrix();
   } else if (quality === 3) {
-    renderer.setPixelRatio(0.85);
+    // Never below 1.0 on a phone: a blurrier frame is not a cheaper frame worth having.
+    renderer.setPixelRatio(isTouch ? 1.0 : 0.85);
   }
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 }
@@ -2031,7 +2032,7 @@ function playerName() {
 
 try {
   const savedName = localStorage.getItem('waba_name');
-  if (pnameEl) pnameEl.value = savedName || 'لاعب';
+  if (pnameEl) pnameEl.value = savedName || '';
 } catch (e) {}
 
 $('create').addEventListener('click', async function () {
