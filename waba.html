@@ -1771,7 +1771,7 @@ function presenceList() {
     const arr = st[key];
     if (!arr || !arr.length) continue;
     const m = arr[arr.length - 1] || {};
-    out.push({ key: key, name: m.name || 'لاعب', slot: (m.slot | 0) });
+    out.push({ key: key, name: m.name || 'لاعب', slot: (typeof m.slot === 'number' ? m.slot : -1) });
   }
   out.sort(function (a, b) { return (a.slot - b.slot) || (a.key < b.key ? -1 : 1); });
   return out;
@@ -1786,8 +1786,9 @@ function syncAvatars() {
     if (!av.taken || !av.id) continue;
     const info = byKey[av.id];
     if (!info) continue;
-    av.mat.color.setHex(PLAYER_COLORS[info.slot % PLAYER_COLORS.length]);
-    setAvatarLabel(av, info.name, info.slot);
+    const ci = (info.slot >= 0 && info.slot < ROOM_MAX) ? info.slot : 0;
+    av.mat.color.setHex(PLAYER_COLORS[ci % PLAYER_COLORS.length]);
+    setAvatarLabel(av, info.name, ci);
   }
 }
 
@@ -1804,7 +1805,8 @@ function renderRoster() {
     const p = list[i];
     const row = document.createElement('div');
     row.textContent = p.name + (p.key === myId ? ' (أنت)' : '');
-    row.style.color = '#' + PLAYER_COLORS[p.slot % PLAYER_COLORS.length].toString(16).padStart(6, '0');
+    const ci = (p.slot >= 0 && p.slot < ROOM_MAX) ? p.slot : 0;
+    row.style.color = '#' + PLAYER_COLORS[ci % PLAYER_COLORS.length].toString(16).padStart(6, '0');
     rosterEl.appendChild(row);
   }
   syncAvatars();
@@ -1914,24 +1916,26 @@ async function joinRoom(code, name) {
     return false;
   }
 
-  await Promise.race([firstSync, new Promise(function (res) { setTimeout(res, 1500); })]);
+  const myT = Date.now() + Math.random();
+  try { await channel.track({ name: name, t: myT, slot: -1 }); } catch (e) {}
+  await Promise.race([firstSync, new Promise(function (res) { setTimeout(res, 1600); })]);
 
   const peers = presenceList().filter(function (p) { return p.key !== myId; });
-  if (peers.length >= ROOM_MAX) {
+  const taken = {};
+  for (let i = 0; i < peers.length; i++) {
+    const ps = peers[i].slot;
+    if (ps >= 0 && ps < ROOM_MAX) taken[ps] = true;
+  }
+  let slot = 0;
+  while (slot < ROOM_MAX && taken[slot]) slot++;
+  if (slot >= ROOM_MAX) {
     if (roomMsgEl) roomMsgEl.textContent = 'الغرفة مليانة (٤ لاعبين)';
     leaveRoom();
     return false;
   }
-  const taken = {};
-  for (let i = 0; i < peers.length; i++) taken[peers[i].slot] = true;
-  let slot = 0;
-  while (taken[slot] && slot < ROOM_MAX) slot++;
-  if (slot >= ROOM_MAX) slot = peers.length % ROOM_MAX;
   netSlot = slotPos(slot);
   netJoined = true;
-  try {
-    await channel.track({ name: name, slot: slot });
-  } catch (e) {}
+  try { await channel.track({ name: name, t: myT, slot: slot }); } catch (e) {}
   if (roomMsgEl) roomMsgEl.textContent = '';
   renderRoster();
   return true;
