@@ -843,7 +843,7 @@
           }
         }
         if (diedMe) toast('أنت مت!', 'error');
-      } else {
+      } else if (newState.room.phase !== 'role_reveal') {
         if (justInfectedMe) toast('اتصبت! بقيت في فريق الطاعون 🦠', 'error');
         if (justCuredMe) toast('اتعالجت! رجعت مواطن 🙂', 'success');
         if (justDiedMe && !resultToRole) toast('أنت مت!', 'error');
