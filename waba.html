@@ -225,6 +225,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm';
 
 const $ = (id) => document.getElementById(id);
@@ -2174,9 +2175,10 @@ function pickPropKind(w, d) {
   const long = Math.max(w, d), short = Math.min(w, d), ratio = long / short;
   if (ratio >= 1.45 && long >= 2.8) return 'car';
   if (ratio >= 1.45 && long >= 1.9) return Math.random() < 0.5 ? 'barrier_traffic' : 'barrier';
-  if (long >= 2.4) return 'crate';
-  if (long >= 1.6) return Math.random() < 0.45 ? 'crate' : 'barrel';
-  return Math.random() < 0.72 ? 'barrel' : 'barrel_explosive';
+  // big boxes go to a car or a barrier; crates stay small so they do not read as containers
+  if (long >= 2.4) return Math.random() < 0.5 ? 'car' : (Math.random() < 0.5 ? 'barrier_traffic' : 'barrier');
+  if (long >= 1.75) return Math.random() < 0.55 ? 'crate' : 'barrel';
+  return Math.random() < 0.7 ? 'barrel' : 'barrel_explosive';
 }
 
 function planProps() {
@@ -2212,6 +2214,38 @@ function planProps() {
   return plan;
 }
 
+// Every prop but the traffic barrier is flat coloured, so its primitives can be baked
+// into one geometry with the colours as vertex colours: one draw call per type.
+function bakeProp(root) {
+  root.updateMatrixWorld(true);
+  let textured = false;
+  root.traverse(function (o) { if (o.isMesh && o.material && o.material.map) textured = true; });
+  if (textured) return null;
+  const geos = [];
+  root.traverse(function (o) {
+    if (!o.isMesh || !o.geometry) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(o.matrixWorld);
+    if (g.attributes.uv) g.deleteAttribute('uv');
+    if (g.attributes.uv1) g.deleteAttribute('uv1');
+    if (g.attributes.uv2) g.deleteAttribute('uv2');
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const c = (o.material && o.material.color) ? o.material.color : null;
+    const n = g.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      arr[i * 3] = c ? c.r : 1;
+      arr[i * 3 + 1] = c ? c.g : 1;
+      arr[i * 3 + 2] = c ? c.b : 1;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    geos.push(g);
+  });
+  if (!geos.length) return null;
+  if (geos.length === 1) return geos[0];
+  return mergeGeometries(geos, false) || null;
+}
+
 function buildProps() {
   const plan = planProps();
   const byType = {};
@@ -2225,7 +2259,11 @@ function buildProps() {
     const tpl = propTemplates[type];
     const list = byType[type];
     const meshes = [];
-    tpl.scene.traverse(function (o) { if (o.isMesh && o.geometry) meshes.push(o); });
+    if (tpl.baked) {
+      meshes.push({ geometry: tpl.baked, material: tpl.bakedMat, baked: true });
+    } else {
+      tpl.scene.traverse(function (o) { if (o.isMesh && o.geometry) meshes.push(o); });
+    }
     for (let mi = 0; mi < meshes.length; mi++) {
       const src = meshes[mi];
       const inst = new THREE.InstancedMesh(src.geometry, src.material, list.length);
@@ -2234,7 +2272,8 @@ function buildProps() {
       inst.receiveShadow = false;
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
-        const sc = Math.max(0.75, Math.min(2.2, p.fit.scale * 1.04));
+        const capSc = (type === 'crate') ? Math.min(2.2, 1.1 / Math.max(tpl.w, tpl.d)) : 2.2;
+        const sc = Math.max(0.5, Math.min(capSc, p.fit.scale * 1.04));
         const longProp = (tpl.w / tpl.d > 1.4 || tpl.d / tpl.w > 1.4);
         const jitter = longProp ? 0.05 : 0.14;
         const yaw = p.fit.yaw + (Math.random() - 0.5) * jitter + (Math.random() < 0.5 ? Math.PI : 0);
@@ -2242,7 +2281,7 @@ function buildProps() {
         place.rotation.set(0, yaw, 0);
         place.scale.setScalar(sc);
         place.updateMatrix();
-        inst.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(place.matrix, src.matrixWorld));
+        inst.setMatrixAt(i, src.baked ? place.matrix.clone() : new THREE.Matrix4().multiplyMatrices(place.matrix, src.matrixWorld));
       }
       inst.instanceMatrix.needsUpdate = true;
       scene.add(inst);
@@ -2284,8 +2323,11 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
           o.material = lam[src.uuid];
         }
       });
+      const baked = bakeProp(root);
       propTemplates[def.name] = {
         scene: root,
+        baked: baked,
+        bakedMat: baked ? new THREE.MeshLambertMaterial({ vertexColors: true }) : null,
         minY: box.min.y,
         w: Math.max(box.max.x - box.min.x, 0.001),
         d: Math.max(box.max.z - box.min.z, 0.001),
