@@ -504,6 +504,7 @@
     let homeBusy = false;
     let actionInFlight = false;
     let revealedRole = false;
+    let showRoleModal = false;
     let editingHint = false;
     let hintDraft = '';
     let dawnInfo = null;
@@ -826,6 +827,7 @@
         revealedRole = false;
         pendingNightAction = null;
         pendingVoteTarget = null;
+        showRoleModal = false;
         if (newState.room.phase === 'role_reveal') resolvedGuards = new Set();
         let hd = '';
         if (newState.me && newState.me.hint) hd = newState.me.hint;
@@ -873,6 +875,7 @@
       pendingNightAction = null;
       pendingVoteTarget = null;
       hiddenPhaseKey = null;
+      showRoleModal = false;
     }
 
     function subscribeRoom(id) {
@@ -1985,6 +1988,9 @@
       s += '<div class="room-header">';
       s += '<div class="room-code-mini">غرفة <b>' + esc(st.room.code) + '</b></div>';
       s += '<div style="display:flex; gap:6px">';
+      if (st.room.phase === 'night' || st.room.phase === 'dawn' || st.room.phase === 'hinting' || st.room.phase === 'voting') {
+        s += '<button class="btn btn-ghost btn-sm" data-action="open-role">👁 دورك</button>';
+      }
       s += '<button class="btn btn-ghost btn-sm" data-action="landscape">📱 بالعرض</button>';
       s += '<button class="btn btn-ghost btn-sm" data-action="leave-room">خروج</button>';
       s += '</div>';
@@ -2014,6 +2020,24 @@
       return s;
     }
 
+    function renderRoleModal(st) {
+      const info = roleCardInfo(st.me);
+      let s = '';
+      s += '<div class="modal-backdrop">';
+      s += '<div class="modal card" role="dialog" aria-modal="true">';
+      s += '<div class="role-card ' + info.cls + '">';
+      s += '<div class="role-icon">' + info.icon + '</div>';
+      s += '<div class="role-title">' + esc(info.title) + '</div>';
+      s += '<div class="role-desc">' + esc(info.desc) + '</div>';
+      s += '</div>';
+      s += '<div class="modal-actions" style="margin-top:10px">';
+      s += '<button class="btn btn-ghost" data-action="role-modal-close">إخفاء</button>';
+      s += '</div>';
+      s += '</div>';
+      s += '</div>';
+      return s;
+    }
+
     function render() {
       const active = document.activeElement;
       let activeId = null;
@@ -2035,6 +2059,7 @@
       else if (!state) html += renderLoading();
       else html += renderRoom();
       if (modal) html += renderModal();
+      if (showRoleModal && state && state.me) html += renderRoleModal(state);
 
       app.innerHTML = html;
       updateTimerDom();
@@ -2211,6 +2236,16 @@
       if (act === 'hint-skip-all') {
         if (actionInFlight) return;
         await skipAllHints();
+        return;
+      }
+      if (act === 'open-role') {
+        showRoleModal = true;
+        render();
+        return;
+      }
+      if (act === 'role-modal-close') {
+        showRoleModal = false;
+        render();
         return;
       }
       if (act === 'night-action') {
