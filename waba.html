@@ -666,24 +666,37 @@ function cityDone() {
   cityPending -= 1;
   if (cityPending <= 0) buildCity();
 }
+let cityMap = null;
 function prepCityModel(gltf, bucket) {
   const m = gltf.scene;
+  m.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(m);
   const size = new THREE.Vector3();
   box.getSize(size);
+  // every kit model is one textured mesh on the same atlas, so the whole building
+  // becomes one geometry and the night grade goes in as a flat vertex colour.
+  // That is what lets the ring draw in a single call.
+  const shade = 0.26 + Math.random() * 0.14;
+  const geos = [];
   m.traverse(function (o) {
-    if (!o.isMesh) return;
-    o.castShadow = true;
-    o.receiveShadow = false;
-    if (o.material && o.material.clone) {
-      o.material = o.material.clone();
-      // night grade: dark, matte, never brighter than the street
-      if (o.material.color) o.material.color.multiplyScalar(0.26 + Math.random() * 0.14);
-      if ('roughness' in o.material) o.material.roughness = 0.95;
-      if ('metalness' in o.material) o.material.metalness = 0.0;
-    }
+    if (!o.isMesh || !o.geometry) return;
+    const src = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (src && src.map && !cityMap) cityMap = src.map;
+    const g = o.geometry.clone();
+    g.applyMatrix4(o.matrixWorld);
+    if (g.attributes.uv1) g.deleteAttribute('uv1');
+    if (g.attributes.uv2) g.deleteAttribute('uv2');
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const n = g.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { arr[i * 3] = shade; arr[i * 3 + 1] = shade; arr[i * 3 + 2] = shade; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    geos.push(g);
   });
-  bucket.push({ scene: m, size: size, minY: box.min.y });
+  if (geos.length) {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (merged) bucket.push({ geo: merged, size: size, minY: box.min.y });
+  }
   cityDone();
 }
 STREET_MODELS.forEach(function (n) {
@@ -693,6 +706,34 @@ SKYLINE_MODELS.forEach(function (n) {
   cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, skylineTemplates); }, undefined, cityDone);
 });
 
+function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitter) {
+  const place = new THREE.Object3D();
+  const geos = [];
+  for (let i = 0; i < count && templates.length; i++) {
+    const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * jitter;
+    const t = templates[i % templates.length];
+    const targetH = Math.min(hMax, hMin + Math.random() * Math.random() * hSpread);
+    const sc = Math.min(sMax, targetH / Math.max(0.5, t.size.y));
+    const r = rMin + Math.random() * rVar;
+    place.position.set(Math.sin(a) * r, -t.minY * sc, Math.cos(a) * r);
+    place.rotation.set(0, a + Math.PI, 0);
+    place.scale.setScalar(sc);
+    place.updateMatrix();
+    const g = t.geo.clone();
+    g.applyMatrix4(place.matrix);
+    geos.push(g);
+  }
+  if (!geos.length) return;
+  const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+  if (!merged) return;
+  const mat = new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true });
+  const mesh = new THREE.Mesh(merged, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = false;
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+}
+
 function buildCity() {
   if (LITE || OFF.skyline) return;
   for (let i = streetTemplates.length - 1; i >= 0; i--) {
@@ -700,32 +741,9 @@ function buildCity() {
   }
   // the street: buildings on the far side of the pavement, facing in, a few tall
   // and many low, with gaps between them for side streets
-  const ringCount = 14;
-  for (let i = 0; i < ringCount && streetTemplates.length; i++) {
-    const a = (i / ringCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.09;
-    const t = streetTemplates[i % streetTemplates.length];
-    const m = t.scene.clone(true);
-    const targetH = Math.min(26, 9 + Math.random() * Math.random() * 30);
-    const sc = Math.min(16, targetH / Math.max(0.6, t.size.y));
-    m.scale.setScalar(sc);
-    const r = 30 + Math.random() * 6;
-    m.position.set(Math.sin(a) * r, -t.minY * sc, Math.cos(a) * r);
-    m.rotation.y = a + Math.PI;
-    scene.add(m);
-  }
+  ringMesh(streetTemplates, 14, 30, 6, 9, 30, 26, 16, 0.09);
   // the distance: low-detail blocks further out, swallowed by the fog
-  for (let i = 0; i < 18 && skylineTemplates.length; i++) {
-    const a = (i / 18) * Math.PI * 2 + Math.random() * 0.1;
-    const t = skylineTemplates[i % skylineTemplates.length];
-    const m = t.scene.clone(true);
-    const targetH = Math.min(30, 12 + Math.random() * 26);
-    const sc = Math.min(14, targetH / Math.max(0.5, t.size.y));
-    m.scale.setScalar(sc);
-    const r = 48 + Math.random() * 18;
-    m.position.set(Math.sin(a) * r, -t.minY * sc, Math.cos(a) * r);
-    m.rotation.y = a + Math.PI;
-    scene.add(m);
-  }
+  ringMesh(skylineTemplates, 18, 48, 18, 12, 26, 30, 14, 0.2);
 }
 
 // Street lamps (visual poles + collision)
@@ -1025,14 +1043,19 @@ new GLTFLoader().load('models/player.glb', function (gltf) {
 const vmScene = new THREE.Scene();
 const vmCamera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.01, 4);
 // its own light, dim and cool: the camera point light stays with the world
-vmScene.add(new THREE.AmbientLight(0x7c808a, 0.9));
+vmScene.add(new THREE.AmbientLight(0x7c808a, 0.62));
 const vmKey = new THREE.DirectionalLight(0xd9d2bf, 0.6);
 vmKey.position.set(-0.7, 1.1, 0.8);
 vmScene.add(vmKey);
+// a cool rim from behind the shoulder: enough to draw the top rail and the
+// barrel edge without washing the gun out again
+const vmRim = new THREE.DirectionalLight(0x9fb0c8, 0.5);
+vmRim.position.set(0.8, 0.45, -0.9);
+vmScene.add(vmRim);
 
 const gun = new THREE.Group();
 vmScene.add(gun);
-const gunMat = new THREE.MeshLambertMaterial({ color: 0x14161a });
+const gunMat = new THREE.MeshLambertMaterial({ color: 0x5d6168 });
 const muzzleFlash = new THREE.Mesh(
   new THREE.BoxGeometry(0.05, 0.05, 0.02),
   new THREE.MeshBasicMaterial({ color: 0xe6e1d3, fog: false, transparent: true, opacity: 0.95 })
@@ -3561,11 +3584,11 @@ function buildProps() {
       // nothing in the props should be lighter than the ground: barrels, barriers
       // and crates get their own dirty tone, the map stays so markings survive
       const propTones = {
-        barrel: 0x39424a,
-        barrel_explosive: 0x5c3026,
-        barrier: 0x4a4a45,
-        barrier_traffic: 0x40382f,
-        crate: 0x4a3f33
+        barrel: 0x232a30,
+        barrel_explosive: 0x3a1f18,
+        barrier: 0x2e2e2b,
+        barrier_traffic: 0x29231c,
+        crate: 0x2e2820
       };
       if (type !== 'car' && propTones[type] !== undefined) {
         const base = inst.material;
@@ -3575,7 +3598,7 @@ function buildProps() {
         inst.material = mat;
       }
       if (type === 'car') {
-        const carTones = [0x5a2b26, 0x2f3235, 0x3d4433, 0x4b3529, 0x4a4c4e];
+        const carTones = [0x2d1613, 0x181a1b, 0x1f221a, 0x261b15, 0x252627];
         for (let ci = 0; ci < items.length; ci++) {
           inst.setColorAt(ci, new THREE.Color(carTones[ci % carTones.length]));
         }
