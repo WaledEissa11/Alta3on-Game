@@ -744,10 +744,10 @@ const cityLoader = new GLTFLoader(cityManager);
 const streetTemplates = [];
 const skylineTemplates = [];
 let cityPending = STREET_MODELS.length + SKYLINE_MODELS.length;
-// ?fast=1 starts the player as soon as the street ring is built, instead of waiting
+// The player starts as soon as the street ring and the props are in, instead of waiting
 // for the whole skyline. The street is what the player walks into; the distant blocks
-// arrive behind them.
-const FAST_START = QS.has('fast');
+// arrive behind them. ?slowstart=1 restores the old wait-for-everything behaviour.
+const FAST_START = !QS.has('slowstart');
 let streetPending = STREET_MODELS.length;
 let skylinePending = SKYLINE_MODELS.length;
 let streetBuilt = false;
@@ -822,7 +822,7 @@ function loadSkylineModels() {
     cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, skylineTemplates); }, undefined, function () { cityModelDone(skylineTemplates); });
   });
 }
-if (!QS.has('fast')) loadSkylineModels();
+if (!FAST_START) loadSkylineModels();
 
 // Lit windows: a grid of small emissive quads on every facade, some on and some
 // off, warm and cold. One instanced mesh for the whole city, so it is one draw
