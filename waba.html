@@ -897,6 +897,54 @@ function buildWindows() {
   scene.add(inst);
 }
 
+// ?nrmap=1: a normal map derived from the atlas itself. The atlas is the albedo and
+// stays the albedo; this only gives the walls a surface response, built at load from the
+// atlas's own luminance so nothing new is fetched. One texture, shared by every wall.
+let atlasNormalTex = null;
+function atlasNormal() {
+  if (atlasNormalTex) return atlasNormalTex;
+  const img = cityMap && cityMap.image;
+  if (!img) return null;
+  const w = Math.min(512, img.width || 256);
+  const h = Math.min(512, img.height || 256);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, h);
+  const src = g.getImageData(0, 0, w, h).data;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    lum[i] = (src[i * 4] * 0.299 + src[i * 4 + 1] * 0.587 + src[i * 4 + 2] * 0.114) / 255;
+  }
+  const out = new Uint8Array(w * h * 4);
+  const strength = 2.2;
+  const at = function (x, y) {
+    const xx = x < 0 ? 0 : (x >= w ? w - 1 : x);
+    const yy = y < 0 ? 0 : (y >= h ? h - 1 : y);
+    return lum[yy * w + xx];
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const len = Math.sqrt(dx * dx + dy * dy + 1);
+      const i = (y * w + x) * 4;
+      out[i] = Math.round((-dx / len * 0.5 + 0.5) * 255);
+      out[i + 1] = Math.round((-dy / len * 0.5 + 0.5) * 255);
+      out[i + 2] = Math.round((1 / len * 0.5 + 0.5) * 255);
+      out[i + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat);
+  t.wrapS = cityMap.wrapS; t.wrapT = cityMap.wrapT;
+  t.flipY = cityMap.flipY;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  atlasNormalTex = t;
+  return t;
+}
+
 function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitter) {
   const place = new THREE.Object3D();
   const geos = [];
@@ -942,6 +990,10 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
         roughness: 0.85, metalness: 0.0, envMapIntensity: 0.6
       })
     : new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true, emissive: 0x161a22 });
+  if (QS.has('nrmap')) {
+    const nt = atlasNormal();
+    if (nt) { mat.normalMap = nt; mat.normalScale.set(1, 1); }
+  }
   const mesh = new THREE.Mesh(merged, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
