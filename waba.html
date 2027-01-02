@@ -1352,13 +1352,13 @@ const GradeShader = {
   // the output pass converts to sRGB.
   uniforms: {
     tDiffuse: { value: null },
-    uDesaturate: { value: 0.28 },
+    uDesaturate: { value: 0.16 },
     uContrast: { value: 0.14 },
     uShadowTint: { value: new THREE.Vector3(0.02, 0.06, 0.12) },
     uHighlightTint: { value: new THREE.Vector3(0.10, 0.04, -0.02) },
-    uShadowStrength: { value: 0.55 },
-    uHighlightStrength: { value: 0.55 },
-    uLift: { value: 0.015 },
+    uShadowStrength: { value: 0.18 },
+    uHighlightStrength: { value: 0.30 },
+    uLift: { value: 0.010 },
     uSaturation: { value: 1.0 }
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
