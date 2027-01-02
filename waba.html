@@ -1210,6 +1210,10 @@ let vignettePass = null;
 let filmPass = null;
 function setupPost() {
   if (QS.has('nopost') || LITE) return;
+  // off by default: the chain as assembled lifts the whole frame into a grey
+  // haze and swallows the viewmodel arms, so the plain renderer looks better.
+  // Reachable for further work with ?post=bloom,grade,vig (or any subset).
+  if (!QS.has('post')) return;
   const w = window.innerWidth, h = window.innerHeight;
   composer = new EffectComposer(renderer);
   composer.setSize(w, h);
