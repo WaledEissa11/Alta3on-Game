@@ -731,14 +731,15 @@ const SKYLINE_MODELS = [
   'low-detail-building-g', 'low-detail-building-i', 'low-detail-building-k',
   'low-detail-building-m', 'low-detail-building-wide-a', 'low-detail-building-wide-b'
 ];
-// The kit models carry a reference to Textures/colormap.png that the page never uses,
-// because the merged city geometry gets its own atlas material. Every model asking for
-// it cost a separate request and stalled the load, so the URL is resolved to a data URI
-// and the fetch never happens.
+// The kit models each carry a reference to Textures/colormap.png, which is the atlas the
+// whole city is painted from. It used to be stubbed to a data URI because the file was
+// missing and every model asking for it cost a 404 and a stalled load; the real 512x512
+// CC0 Kenney colormap now sits at that path, so the models get their atlas once and the
+// browser caches it. ?noatlas=1 goes back to the stub for comparison.
 const COLORMAP_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
 const cityManager = new THREE.LoadingManager();
 cityManager.setURLModifier(function (url) {
-  return /colormap\.png/i.test(url) ? COLORMAP_1PX : url;
+  return (QS.has('noatlas') && /colormap\.png/i.test(url)) ? COLORMAP_1PX : url;
 });
 const cityLoader = new GLTFLoader(cityManager);
 const streetTemplates = [];
