@@ -2898,6 +2898,15 @@ function loop(now) {
   // the dome rides with the player so it can never be reached or clipped
   skyDome.position.x = camera.position.x;
   skyDome.position.z = camera.position.z;
+  if (skylineFade) {
+    const k = Math.min(1, (performance.now() - skylineFade.t0) / skylineFade.dur);
+    const m = skylineFade.mesh.material;
+    if (m) {
+      m.opacity = k;
+      if (k >= 1) { m.transparent = false; m.depthWrite = true; }
+      }
+    if (k >= 1) skylineFade = null;
+  }
   if (composer) {
     // the composer draws the world and the effects, then the weapon goes straight
     // onto the canvas on top, so it cannot be swallowed by the chain
@@ -2909,15 +2918,6 @@ function loop(now) {
       renderer.autoClear = true;
     }
   } else {
-    if (skylineFade) {
-      const k = Math.min(1, (performance.now() - skylineFade.t0) / skylineFade.dur);
-      const m = skylineFade.mesh.material;
-      if (m) {
-        m.opacity = k;
-        if (k >= 1) { m.transparent = false; m.depthWrite = true; }
-      }
-      if (k >= 1) skylineFade = null;
-    }
     renderer.render(scene, camera);
     // the weapon is a second pass on top of the world
     if (vmReady) {
