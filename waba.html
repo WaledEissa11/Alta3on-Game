@@ -1210,10 +1210,7 @@ let vignettePass = null;
 let filmPass = null;
 function setupPost() {
   if (QS.has('nopost') || LITE) return;
-  // off by default: the chain as assembled lifts the whole frame into a grey
-  // haze and swallows the viewmodel arms, so the plain renderer looks better.
-  // Reachable for further work with ?post=bloom,grade,vig (or any subset).
-  if (!QS.has('post')) return;
+
   const w = window.innerWidth, h = window.innerHeight;
   composer = new EffectComposer(renderer);
   composer.setSize(w, h);
@@ -1224,7 +1221,9 @@ function setupPost() {
   // on its own instead of guessing at the whole chain
   // film grain is out of the default chain: at 844x390 it reads as a milky
   // noise veil rather than texture. Still reachable with ?post=film for judging.
-  const want = QS.get('post') || 'bloom,grade,vig';
+  // bloom and the grade are the default look; the vignette is parked because it
+  // greyed the whole frame out. ?post=none gives the plain renderer.
+  const want = QS.get('post') || 'bloom,grade';
   const on = function (n) { return want.indexOf(n) >= 0; };
   if (on('bloom')) {
     // strength, radius, threshold: a high threshold keeps the bloom on the lamp
