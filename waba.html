@@ -481,8 +481,11 @@ camera.add(playerLight);
 
 // ===================== World =====================
 const obstacles = [];
+const propCells = [];
+const KERB_R = 25.6;
 function collides(x, z, r) {
-  if (Math.abs(x) > 25.2 - r || Math.abs(z) > 25.2 - r) return true;
+  const lim = KERB_R - r;
+  if (x * x + z * z > lim * lim) return true;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
     if (Math.abs(x - o.x) < o.hx + r && Math.abs(z - o.z) < o.hz + r) return true;
@@ -581,12 +584,12 @@ while (placed < OBST_COUNT && guard < 600) {
   const hz = 0.7 + Math.random() * 1.6;
   const h = 1.0 + Math.random() * 2.6;
   let ok = true;
-  for (let i = 0; i < obstacles.length; i++) {
-    const o = obstacles[i];
+  for (let i = 0; i < propCells.length; i++) {
+    const o = propCells[i];
     if (Math.abs(x - o.x) < hx + o.hx + 0.4 && Math.abs(z - o.z) < hz + o.hz + 0.4) { ok = false; break; }
   }
   if (!ok) continue;
-  obstacles.push({ x, z, hx, hz });
+  propCells.push({ x, z, hx, hz });
   dummy.position.set(x, h / 2, z);
   dummy.rotation.set(0, 0, 0);
   dummy.scale.set(hx * 2, h, hz * 2);
@@ -598,11 +601,11 @@ while (placed < OBST_COUNT && guard < 600) {
 obstacleMesh.count = placed;
 obstacleMesh.instanceMatrix.needsUpdate = true;
 if (obstacleMesh.instanceColor) obstacleMesh.instanceColor.needsUpdate = true;
-// The boxes stay as the collision and bullet surface, exactly as before; the props
-// loaded further down are the visible stand-in for them.
+// The boxes are placement cells only: the props loaded further down are what you
+// see, and each one registers its own collider once it is scaled and placed.
 obstacleMesh.visible = false;
 scene.add(obstacleMesh);
-const boxObstacles = obstacles.slice();
+const boxObstacles = propCells.slice();
 
 // Perimeter ruins (visual only)
 // A facade generated at load: a window grid, most dark, a few faintly lit.
@@ -727,6 +730,14 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
     const g = t.geo.clone();
     g.applyMatrix4(place.matrix);
     geos.push(g);
+    // footprint of the building as placed, so a wall blocks where the wall is
+    const bw = t.size.x * sc, bd = t.size.z * sc;
+    const ca = Math.abs(Math.cos(a + Math.PI)), sa = Math.abs(Math.sin(a + Math.PI));
+    obstacles.push({
+      x: place.position.x, z: place.position.z,
+      hx: (ca * bw + sa * bd) * 0.5,
+      hz: (sa * bw + ca * bd) * 0.5
+    });
   }
   if (!geos.length) return;
   const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
@@ -1945,6 +1956,19 @@ function update(dt) {
     const vz = (-cosY * mf - sinY * ms) * speed * dt;
     if (!collides(player.x + vx, player.z, 0.38)) player.x += vx;
     if (!collides(player.x, player.z + vz, 0.38)) player.z += vz;
+    // never leave anyone trapped inside geometry: if a prop lands on the player,
+    // step out along the shortest clear way instead of pinning them there
+    if (collides(player.x, player.z, 0.38)) {
+      let freed = false;
+      for (let step = 0.2; step <= 2.6 && !freed; step += 0.2) {
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2;
+          const nx = player.x + Math.cos(ang) * step;
+          const nz = player.z + Math.sin(ang) * step;
+          if (!collides(nx, nz, 0.38)) { player.x = nx; player.z = nz; freed = true; break; }
+        }
+      }
+    }
     player.bob += dt * 8.2;
   }
 
@@ -3575,6 +3599,15 @@ function buildProps() {
       place.scale.setScalar(sc);
       place.updateMatrix();
       items.push({ x: p.x, z: p.z, m: place.matrix.clone() });
+      // the collider is the prop you can see: its own size after the fit and the
+      // turn, not the cell it was fitted into
+      const cw = tpl.w * sc, cd = tpl.d * sc;
+      const cs = Math.abs(Math.cos(yaw)), sn = Math.abs(Math.sin(yaw));
+      obstacles.push({
+        x: p.x, z: p.z,
+        hx: Math.max(0.08, (cs * cw + sn * cd) * 0.5),
+        hz: Math.max(0.08, (sn * cw + cs * cd) * 0.5)
+      });
     }
     for (let mi = 0; mi < meshes.length; mi++) {
       const src = meshes[mi];
@@ -3674,7 +3707,13 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
       }
     }, undefined, function () {
       propsPending--;
-      if (propsPending <= 0) { propsReady = true; setStartLoading(false); }
+      if (propsPending <= 0) {
+        propsReady = true;
+        // if no prop loaded, fall back to the placement cells so the street still
+        // blocks where something was meant to stand
+        if (!propBatches.length) for (let k = 0; k < propCells.length; k++) obstacles.push(propCells[k]);
+        setStartLoading(false);
+      }
     });
   })(PROP_DEFS[i]);
 }
