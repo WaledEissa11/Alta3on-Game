@@ -1544,6 +1544,7 @@ let maxActive = 10;
 // spawns that failed in a row; spawnQuiet is how long nothing has spawned at all.
 let spawnFails = 0;
 let spawnQuiet = 0;
+let clearQuiet = 0;
 let fireCd = 0;
 
 const keys = Object.create(null);
@@ -1871,6 +1872,7 @@ function startWave(n) {
   spawnTimer = 1.2;
   spawnFails = 0;
   spawnQuiet = 0;
+  clearQuiet = 0;
   updateWaveUI();
   showChapter(arabicNight(n));
 }
@@ -2243,11 +2245,28 @@ function updateWave(dt) {
     } else {
       spawnQuiet = 0;
     }
-    if (toSpawn <= 0) waveState = 'clearing';
+    if (toSpawn <= 0) { waveState = 'clearing'; clearQuiet = 0; }
   } else if (waveState === 'clearing') {
     let alive = 0;
     for (let i = 0; i < zombies.length; i++) {
       if (zombies[i].active && !zombies[i].dying) alive++;
+    }
+    // A straggler that cannot be reached or shot must not hold the night hostage.
+    // One that keeps losing sight of the player just outside the sight range walks
+    // in, sees, loses, searches and walks in again, and never dies; the wave then
+    // sits in clearing forever. Fifteen seconds without the count moving and the
+    // remaining ones are retired so the night can close.
+    if (alive > 0) {
+      clearQuiet += dt;
+      if (clearQuiet > 15) {
+        clearQuiet = 0;
+        for (let i = 0; i < zombies.length; i++) {
+          const z = zombies[i];
+          if (z.active && !z.dying) killZombie(z, false);
+        }
+      }
+    } else {
+      clearQuiet = 0;
     }
     if (alive === 0) {
       waveState = 'rest';
