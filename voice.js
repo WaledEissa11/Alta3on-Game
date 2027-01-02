@@ -58,13 +58,32 @@
   }
 
   /* ---------- ICE servers: بيسأل السيرفر لو فيه TURN، وإلا STUN ---------- */
+  /* ---------- ICE: سيرفر التوصيل عبر Cloudflare TURN (منفذ FastRTC المجاني) ----------
+     التوكن اللي تحت هو اللي بيخلي التوصيل شغال. من غيره الصوت بيعتمد على STUN بس. */
+  var HF_TOKEN = '';
+  var HF_ICE_URL = 'https://fastrtc-turn-service.hf.space/credentials?ttl=3600';
   var icePromise = null;
   function loadIce() {
-    // STUN only: no relay is available for free, so peers behind strict NAT will not connect.
     if (icePromise) return icePromise;
-    V.iceServers = STUN.slice();
-    V.relay = 'none';
-    icePromise = Promise.resolve(V.iceServers);
+    icePromise = (async function () {
+      if (HF_TOKEN) {
+        try {
+          var r = await fetch(HF_ICE_URL, { headers: { authorization: 'Bearer ' + HF_TOKEN } });
+          if (r.ok) {
+            var j = await r.json();
+            var list = (j && j.iceServers) || (Array.isArray(j) ? j : null);
+            if (list && list.length) {
+              V.iceServers = list.concat(STUN);
+              V.relay = 'turn';
+              return V.iceServers;
+            }
+          }
+        } catch (e) {}
+      }
+      V.iceServers = STUN.slice();
+      V.relay = 'none';
+      return V.iceServers;
+    })();
     return icePromise;
   }
 
@@ -201,8 +220,10 @@
     var failed = 0;
     Object.keys(V.peers).forEach(function (pid) { if (V.peers[pid].status === 'failed') failed++; });
     if (V.nightBlocked) n = 'الليل: الكلام مقفول للكل لحد الفجر.';
-    else if (failed > 0) n = 'اللي جنبه «مش واصل» شبكته ورا NAT ومفيش سيرفر توصيل. لو كنتم على نفس الواي فاي هتسمعوا بعض.';
-    else n = 'الاتصال مباشر من غير سيرفر توصيل.';
+    else if (failed > 0) n = V.relay === 'turn'
+      ? 'اللي جنبه «مش واصل» شبكته قافلة الصوت خالص. جرّبوا يقفل ويشغّل من جديد.'
+      : 'اللي جنبه «مش واصل» شبكته ورا NAT ومفيش سيرفر توصيل. لو كنتم على نفس الواي فاي هتسمعوا بعض.';
+    else n = V.relay === 'turn' ? 'الصوت بيمر عبر سيرفر توصيل.' : 'الاتصال مباشر من غير سيرفر توصيل.';
     V.ui.note.textContent = n;
     renderPeers();
   }
