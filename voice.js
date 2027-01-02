@@ -34,7 +34,9 @@
     audioSink: null,
     dock: null,
     ui: {},
-    connecting: false
+    connecting: false,
+    phase: null,
+    nightBlocked: false
   };
 
   /* ---------- helpers ---------- */
@@ -190,12 +192,15 @@
     V.ui.dot.className = live > 0 ? 'on' : (bad > 0 ? 'warn' : '');
     V.ui.title.textContent = live > 0 ? ('الصوت — ' + live + ' واصل') : 'الصوت — لوحدك';
 
-    V.ui.micBtn.className = 'pv-btn' + (V.micOn ? '' : ' off');
-    V.ui.micBtn.textContent = V.micOn ? '🎙 المايك شغال' : '🔇 المايك مقفول';
+    var liveMic = V.micOn && !V.nightBlocked;
+    V.ui.micBtn.className = 'pv-btn' + (liveMic ? '' : ' off');
+    V.ui.micBtn.textContent = V.nightBlocked ? '🌙 الليل — مقفول' : (V.micOn ? '🎙 المايك شغال' : '🔇 المايك مقفول');
     V.ui.spkBtn.className = 'pv-btn' + (V.speakerOn ? '' : ' off');
     V.ui.spkBtn.textContent = V.speakerOn ? '🔊 السماعة' : '🔈 مكتوم';
 
-    var n = V.relay === 'turn' ? '' : 'الاتصال مباشر. لو حد مش واصل، ده معناه إن شبكته ورا NAT ومحتاج سيرفر توصيل.';
+    var n = '';
+    if (V.nightBlocked) n = 'الليل: الكلام مقفول للكل لحد الفجر.';
+    else if (V.relay !== 'turn') n = 'الاتصال مباشر. لو حد مش واصل، شبكته ورا NAT ومحتاجه سيرفر توصيل.';
     V.ui.note.textContent = n;
     renderPeers();
   }
@@ -529,6 +534,15 @@
     renderDock();
   }
 
+  /* ---------- المايك: الليل في الطاعون صامت ---------- */
+  function applyMic() {
+    var live = V.micOn && !V.nightBlocked;
+    if (V.stream) {
+      V.stream.getAudioTracks().forEach(function (t) { t.enabled = live; });
+    }
+    return live;
+  }
+
   /* ---------- join / leave ---------- */
   async function toggleJoin() {
     if (V.joined) { leave(); return; }
@@ -552,7 +566,7 @@
       V.stream = s;
       V.joined = true;
       V.micOn = true;
-      s.getAudioTracks().forEach(function (t) { t.enabled = true; });
+      applyMic();
       meter(s, 'me');
       startMeter();
       await loadIce();
@@ -585,10 +599,8 @@
 
   function setMic(on) {
     V.micOn = !!on;
-    if (V.stream) {
-      V.stream.getAudioTracks().forEach(function (t) { t.enabled = V.micOn; });
-    }
-    send({ type: 'mute', from: V.meId, mic: V.micOn });
+    var live = applyMic();
+    send({ type: 'mute', from: V.meId, mic: live });
     renderDock();
   }
 
@@ -624,6 +636,16 @@
       if (newId && newId !== V.meId) { V.meId = newId; changed = true; }
       if (newName && newName !== V.meName) { V.meName = newName; changed = true; }
       V.players = st.players || [];
+      var phase = (st.room && st.room.phase) ? String(st.room.phase) : null;
+      var blocked = phase === 'night';
+      if (blocked !== V.nightBlocked) {
+        V.nightBlocked = blocked;
+        if (V.joined) {
+          var live = applyMic();
+          send({ type: 'mute', from: V.meId, mic: live });
+        }
+      }
+      V.phase = phase;
       if (changed && V.joined && V.channel) {
         try { V.channel.track({ pid: String(V.meId), name: V.meName || 'لاعب' }); } catch (e) {}
       }
