@@ -745,7 +745,8 @@ const cityManager = new THREE.LoadingManager();
 // for the browser's connections and pushed the last one to 26 s; one fetch and a blob keeps
 // it off the network entirely. The stub is still the default until that is measured.
 let ATLAS_URL = null;
-const atlasReady = QS.has('atlas')
+const ATLAS_ON = !QS.has('noatlas');
+const atlasReady = ATLAS_ON
   ? fetch('models/city/Textures/colormap.png').then(function (r) {
       if (!r.ok) throw new Error('atlas ' + r.status);
       return r.blob();
@@ -830,7 +831,7 @@ function prepCityModel(gltf, bucket) {
   m.traverse(function (o) {
     if (!o.isMesh || !o.geometry) return;
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
-    if (!cityMap) cityMap = QS.has('atlas') ? atlasTexture() : (src && src.map ? src.map : null);
+    if (!cityMap) cityMap = ATLAS_ON ? atlasTexture() : (src && src.map ? src.map : null);
     const g = o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
     if (g.attributes.uv1) g.deleteAttribute('uv1');
