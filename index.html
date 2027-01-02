@@ -391,6 +391,7 @@
   <div id="app"></div>
   <div id="toasts" aria-live="polite"></div>
 
+  <script src="voice.js"></script>
   <script type="module">
     import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm';
 
@@ -855,10 +856,12 @@
       dawnInfo = nextDawnInfo;
       lastVotingOutcome = nextVotingOutcome;
       state = newState;
+      if (window.PlagueVoice) window.PlagueVoice.sync(newState);
       render();
     }
 
     function cleanupSession() {
+      if (window.PlagueVoice) window.PlagueVoice.detach();
       if (roomChannel) {
         try { sb.removeChannel(roomChannel); } catch (e) {}
         roomChannel = null;
@@ -976,6 +979,7 @@
       await ensureAuth(false).catch(function () {});
       await getServerOffset();
       subscribeRoom(roomId);
+      if (window.PlagueVoice) window.PlagueVoice.attach({ sb: sb, roomId: roomId });
       startTimers();
       await refetchState(false);
     }
