@@ -1220,10 +1220,14 @@ function setupPost() {
   composer.addPass(vmPass);
   // ?post=bloom,grade,vig,film picks which effects run, so each one can be judged
   // on its own instead of guessing at the whole chain
-  const want = QS.get('post') || 'bloom,grade,vig,film';
+  // film grain is out of the default chain: at 844x390 it reads as a milky
+  // noise veil rather than texture. Still reachable with ?post=film for judging.
+  const want = QS.get('post') || 'bloom,grade,vig';
   const on = function (n) { return want.indexOf(n) >= 0; };
   if (on('bloom')) {
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.45, 0.6, 0.85);
+    // strength, radius, threshold: a high threshold keeps the bloom on the lamp
+    // cores and the lit windows only, so the sky and the fog do not haze over
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.35, 1.15);
     composer.addPass(bloomPass);
   }
   if (on('grade')) {
