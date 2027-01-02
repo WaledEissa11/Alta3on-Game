@@ -1134,24 +1134,46 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
   // hand and a forearm built from primitives, parented to the gun so they ride the
   // recoil and the lowered pose with it.
   holder.updateMatrixWorld(true);
-  const sleeveMat = new THREE.MeshLambertMaterial({ color: 0x343a41 });
+  const sleeveMat = new THREE.MeshLambertMaterial({ color: 0x4d5349 });
+  const cuffMat = new THREE.MeshLambertMaterial({ color: 0x3a4038 });
   const gloveMat = new THREE.MeshLambertMaterial({ color: 0x6f5643 });
   const gripPt = new THREE.Vector3(-size.x * 0.13, -size.y * 0.10, 0).applyMatrix4(holder.matrix);
   const forePt = new THREE.Vector3(size.x * 0.20, -size.y * 0.08, 0).applyMatrix4(holder.matrix);
+  const up = new THREE.Vector3(0, 1, 0);
   function addArm(hand, shoulder, thick) {
+    // a hand wrapped round the weapon: palm, four fingers over the top, a thumb,
+    // then a cuff and a forearm running back out of frame
+    const hg = new THREE.Group();
+    hg.position.copy(hand);
+    hg.rotation.copy(holder.rotation);
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(thick * 2.0, thick * 1.7, thick * 2.2), gloveMat);
+    hg.add(palm);
+    for (let f = 0; f < 4; f++) {
+      const fin = new THREE.Mesh(new THREE.CylinderGeometry(thick * 0.34, thick * 0.34, thick * 1.9, 6, 1), gloveMat);
+      fin.rotation.x = Math.PI / 2;
+      fin.position.set((f - 1.5) * thick * 0.52, thick * 0.75, -thick * 0.15);
+      hg.add(fin);
+    }
+    const thumb = new THREE.Mesh(new THREE.CylinderGeometry(thick * 0.36, thick * 0.36, thick * 1.5, 6, 1), gloveMat);
+    thumb.rotation.z = 0.9;
+    thumb.position.set(-thick * 1.0, thick * 0.2, thick * 0.5);
+    hg.add(thumb);
+    gun.add(hg);
+
     const dir = new THREE.Vector3().subVectors(shoulder, hand);
     const len = dir.length();
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(thick * 0.75, thick * 1.15, len, 7, 1), sleeveMat);
-    arm.position.copy(hand).addScaledVector(dir, 0.5);
-    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    const unit = dir.clone().normalize();
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(thick * 1.35, thick * 1.45, thick * 1.1, 8, 1), cuffMat);
+    cuff.position.copy(hand).addScaledVector(unit, thick * 1.1);
+    cuff.quaternion.setFromUnitVectors(up, unit);
+    gun.add(cuff);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(thick * 1.3, thick * 2.0, len, 9, 1), sleeveMat);
+    arm.position.copy(hand).addScaledVector(unit, len * 0.5 + thick * 1.6);
+    arm.quaternion.setFromUnitVectors(up, unit);
     gun.add(arm);
-    const h = new THREE.Mesh(new THREE.BoxGeometry(thick * 2.2, thick * 2.0, thick * 2.6), gloveMat);
-    h.position.copy(hand);
-    h.rotation.copy(holder.rotation);
-    gun.add(h);
   }
-  addArm(gripPt, new THREE.Vector3(0.80, -0.95, -0.35), 0.052);
-  addArm(forePt, new THREE.Vector3(0.42, -1.02, -0.20), 0.048);
+  addArm(gripPt, new THREE.Vector3(0.92, -1.05, -0.30), 0.055);
+  addArm(forePt, new THREE.Vector3(0.52, -1.10, -0.18), 0.052);
   vmReady = true;
 }, undefined, function () {});// ===================== State / Player =====================
 const player = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0, groundY: 0 };
