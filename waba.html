@@ -738,8 +738,26 @@ const SKYLINE_MODELS = [
 // browser caches it. ?noatlas=1 goes back to the stub for comparison.
 const COLORMAP_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
 const cityManager = new THREE.LoadingManager();
+// With ?atlas=1 the real 512x512 Kenney colormap is fetched exactly once, turned into a
+// blob URL, and every model that asks for Textures/colormap.png gets that blob URL. Asking
+// for the same file 28 times made the texture requests compete with the 28 model requests
+// for the browser's connections and pushed the last one to 26 s; one fetch and a blob keeps
+// it off the network entirely. The stub is still the default until that is measured.
+let ATLAS_URL = null;
+const atlasReady = QS.has('atlas')
+  ? fetch('models/city/Textures/colormap.png').then(function (r) {
+      if (!r.ok) throw new Error('atlas ' + r.status);
+      return r.blob();
+    }).then(function (b) {
+      ATLAS_URL = URL.createObjectURL(b);
+    }).catch(function () {
+      ATLAS_URL = null;
+    })
+  : Promise.resolve();
 cityManager.setURLModifier(function (url) {
-  return (!QS.has('atlas') && /colormap\.png/i.test(url)) ? COLORMAP_1PX : url;
+  if (!/colormap\.png/i.test(url)) return url;
+  if (ATLAS_URL) return ATLAS_URL;
+  return QS.has('atlas') ? url : COLORMAP_1PX;
 });
 const cityLoader = new GLTFLoader(cityManager);
 const streetTemplates = [];
@@ -812,8 +830,10 @@ function prepCityModel(gltf, bucket) {
   }
   cityModelDone(bucket);
 }
-STREET_MODELS.forEach(function (n) {
-  cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, streetTemplates); }, undefined, function () { cityModelDone(streetTemplates); });
+atlasReady.then(function () {
+  STREET_MODELS.forEach(function (n) {
+    cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, streetTemplates); }, undefined, function () { cityModelDone(streetTemplates); });
+  });
 });
 // In fast-start mode the skyline is not requested until the props are in, so the
 // browser's few connections go to the street and the props first. That is what the
@@ -823,7 +843,7 @@ function loadSkylineModels() {
     cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, skylineTemplates); }, undefined, function () { cityModelDone(skylineTemplates); });
   });
 }
-if (!FAST_START) loadSkylineModels();
+atlasReady.then(function () { if (!FAST_START) loadSkylineModels(); });
 
 // Lit windows: a grid of small emissive quads on every facade, some on and some
 // off, warm and cold. One instanced mesh for the whole city, so it is one draw
