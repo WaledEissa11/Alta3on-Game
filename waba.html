@@ -714,9 +714,12 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
   for (let i = 0; i < count && templates.length; i++) {
     const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * jitter;
     const t = templates[i % templates.length];
-    const targetH = Math.min(hMax, hMin + Math.random() * Math.random() * hSpread);
-    const sc = Math.min(sMax, targetH / Math.max(0.5, t.size.y));
     const r = rMin + Math.random() * rVar;
+    // nothing tall on the inner half: a skyscraper right at the kerb reads as a wall
+    // in the player's face, and its unlit side reads as a hole in the city
+    const inner = (r < rMin + rVar * 0.5) ? Math.min(hMax, 13) : hMax;
+    const targetH = Math.min(inner, hMin + Math.random() * Math.random() * hSpread);
+    const sc = Math.min(sMax, targetH / Math.max(0.5, t.size.y));
     place.position.set(Math.sin(a) * r, -t.minY * sc, Math.cos(a) * r);
     place.rotation.set(0, a + Math.PI, 0);
     place.scale.setScalar(sc);
@@ -728,7 +731,9 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
   if (!geos.length) return;
   const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
   if (!merged) return;
-  const mat = new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true });
+  // a faint emissive so no wall is ever pure black: the window rows in the atlas
+  // still read on a face the moon does not reach
+  const mat = new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true, emissive: 0x0b0f16 });
   const mesh = new THREE.Mesh(merged, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
@@ -1057,7 +1062,7 @@ vmScene.add(vmRim);
 
 const gun = new THREE.Group();
 vmScene.add(gun);
-const gunMat = new THREE.MeshLambertMaterial({ color: 0x5d6168 });
+const gunMat = new THREE.MeshLambertMaterial({ color: 0x4a4d53 });
 const muzzleFlash = new THREE.Mesh(
   new THREE.BoxGeometry(0.05, 0.05, 0.02),
   new THREE.MeshBasicMaterial({ color: 0xe6e1d3, fog: false, transparent: true, opacity: 0.95 })
