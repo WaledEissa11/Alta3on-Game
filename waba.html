@@ -678,7 +678,7 @@ function prepCityModel(gltf, bucket) {
   // That is what lets the ring draw in a single call.
   // vertex colours are linear, so the same number that read as a dark material
   // colour reads about twice as bright here: keep it low.
-  const shade = 0.105 + Math.random() * 0.06;
+  const shade = 0.05 + Math.random() * 0.035;
   const geos = [];
   m.traverse(function (o) {
     if (!o.isMesh || !o.geometry) return;
@@ -3605,7 +3605,7 @@ function buildProps() {
           inst.setColorAt(ci, new THREE.Color(carTones[ci % carTones.length]));
         }
         if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        inst.material = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        inst.material = new THREE.MeshLambertMaterial({ color: 0x8a8a8a });
       }
       scene.add(inst);
       propBatches.push({ inst: inst, items: items });
