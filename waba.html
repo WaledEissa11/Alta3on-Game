@@ -4337,7 +4337,7 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
 
 // debug surface, only with ?debug=1: lets the collision be walked and measured
 if (QS.has('debug')) {
-  window.__waba = { player: player, obstacles: obstacles, collides: collides, camera: camera, gun: gun, vmScene: vmScene, vmCamera: vmCamera, zombies: zombies, THREE: THREE, scene: scene, renderer: renderer, killZombie: killZombie, shoot: shoot, wave: function () { return { night: state.wave, state: waveState, toSpawn: toSpawn, maxActive: maxActive, spawnFails: spawnFails, spawnQuiet: Math.round(spawnQuiet * 100) / 100 }; } };
+  window.__waba = { player: player, obstacles: obstacles, collides: collides, camera: camera, gun: gun, vmScene: vmScene, vmCamera: vmCamera, zombies: zombies, THREE: THREE, scene: scene, renderer: renderer, killZombie: killZombie, shoot: shoot, wave: function () { return { night: state.wave, state: waveState, toSpawn: toSpawn, maxActive: maxActive, spawnFails: spawnFails, spawnQuiet: Math.round(spawnQuiet * 100) / 100, clearQuiet: Math.round(clearQuiet * 100) / 100, mode: state.mode }; } };
 }
 
 // ===================== Init =====================
