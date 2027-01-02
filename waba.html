@@ -612,7 +612,7 @@ function makeAsphaltTexture() {
 // ---- Procedural PBR surfaces -------------------------------------------------
 // Value noise generated once at load into a normal map and an ORM map (AO in R,
 // roughness in G, metalness in B). Nothing is downloaded and nothing runs per frame.
-const PBR_SIZE = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) ? 128 : 256;
+const PBR_SIZE = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) ? 96 : 192;
 const PBR_CACHE = new Map();
 function pbrHash(x, y) {
   let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
@@ -656,8 +656,14 @@ const PBR_RECIPES = {
 };
 // returns { normalMap, ormMap } for a preset, cached, with its own repeat
 function pbrMaps(preset, rx, ry) {
-  const key = preset + '|' + rx + '|' + ry;
-  if (PBR_CACHE.has(key)) return PBR_CACHE.get(key);
+  // generated once per preset and cloned for each repeat: cloning shares the
+  // pixel data, so a second surface costs nothing
+  if (PBR_CACHE.has(preset)) {
+    const base = PBR_CACHE.get(preset);
+    const n = base.normalMap.clone(); n.repeat.set(rx, ry); n.needsUpdate = true;
+    const o = base.ormMap.clone(); o.repeat.set(rx, ry); o.needsUpdate = true;
+    return { normalMap: n, ormMap: o };
+  }
   const rec = PBR_RECIPES[preset];
   const size = PBR_SIZE, count = size * size;
   const height = new Float32Array(count);
@@ -704,8 +710,10 @@ function pbrMaps(preset, rx, ry) {
     return t;
   }
   const out = { normalMap: tex(normal), ormMap: tex(orm) };
-  PBR_CACHE.set(key, out);
-  return out;
+  PBR_CACHE.set(preset, out);
+  const n2 = out.normalMap.clone(); n2.repeat.set(rx, ry); n2.needsUpdate = true;
+  const o2 = out.ormMap.clone(); o2.repeat.set(rx, ry); o2.needsUpdate = true;
+  return { normalMap: n2, ormMap: o2 };
 }
 
 const cityMaps = pbrMaps('concrete', 4, 4);
