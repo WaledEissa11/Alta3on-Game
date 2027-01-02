@@ -462,7 +462,9 @@ function makeSkyTexture() {
   return t;
 }
 const skyDome = new THREE.Mesh(
-  new THREE.SphereGeometry(52, 32, 18),
+  // 40, not 52: the far plane drops to 46 for the low quality tier, and anything
+  // past it on the dome is clipped away, which showed as a black dome in the sky.
+  new THREE.SphereGeometry(40, 32, 18),
   new THREE.MeshBasicMaterial({ map: makeSkyTexture(), side: THREE.BackSide, fog: false, depthWrite: false })
 );
 skyDome.rotation.y = 0.7;
@@ -2581,6 +2583,9 @@ function loop(now) {
   updateLightsOut(dt);
   updatePropCulling(dt);
   if (rolesMgr) rolesMgr.tick(dt);
+  // the dome rides with the player so it can never be reached or clipped
+  skyDome.position.x = camera.position.x;
+  skyDome.position.z = camera.position.z;
   renderer.render(scene, camera);
   // the weapon is a second pass on top of the world
   if (vmReady) {
