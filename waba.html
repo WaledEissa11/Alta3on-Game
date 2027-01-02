@@ -1045,13 +1045,13 @@ new GLTFLoader().load('models/player.glb', function (gltf) {
 const vmScene = new THREE.Scene();
 const vmCamera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.01, 4);
 // its own light, dim and cool: the camera point light stays with the world
-vmScene.add(new THREE.AmbientLight(0x7c808a, 0.62));
+vmScene.add(new THREE.AmbientLight(0x7c808a, 0.78));
 const vmKey = new THREE.DirectionalLight(0xd9d2bf, 0.6);
 vmKey.position.set(-0.7, 1.1, 0.8);
 vmScene.add(vmKey);
 // a cool rim from behind the shoulder: enough to draw the top rail and the
 // barrel edge without washing the gun out again
-const vmRim = new THREE.DirectionalLight(0x9fb0c8, 0.5);
+const vmRim = new THREE.DirectionalLight(0x9fb0c8, 0.34);
 vmRim.position.set(0.8, 0.45, -0.9);
 vmScene.add(vmRim);
 
@@ -1075,8 +1075,8 @@ function vmPlace() {
   const halfW = halfH * aspect;
   vmCamera.aspect = aspect;
   vmCamera.updateProjectionMatrix();
-  vmBase.x = halfW * 0.36;
-  vmBase.y = -halfH * 0.74;
+  vmBase.x = halfW * 0.30;
+  vmBase.y = -halfH * 0.62;
   gun.position.set(vmBase.x, vmBase.y, vmBase.z);
   gun.rotation.set(vmBase.rx, vmBase.ry, vmBase.rz);
 }
@@ -3556,8 +3556,12 @@ function buildProps() {
     const items = [];
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      const capSc = (type === 'crate') ? Math.min(2.2, 1.1 / Math.max(tpl.w, tpl.d)) : 2.2;
-      const sc = Math.max(0.5, Math.min(capSc, p.fit.scale * 1.04));
+      // a barrel is about 1 m tall and 0.6 m across; cap it by its real size so it
+      // can never come out the height of a person
+      let capSc = 2.2;
+      if (type === 'crate') capSc = Math.min(2.2, 1.1 / Math.max(tpl.w, tpl.d));
+      else if (type === 'barrel' || type === 'barrel_explosive') capSc = Math.min(2.2, 1.0 / Math.max(0.05, tpl.h), 0.62 / Math.max(tpl.w, tpl.d));
+      const sc = Math.max(0.2, Math.min(capSc, p.fit.scale * 1.04));
       const longProp = (tpl.w / tpl.d > 1.4 || tpl.d / tpl.w > 1.4);
       const jitter = longProp ? 0.05 : 0.14;
       const yaw = p.fit.yaw + (Math.random() - 0.5) * jitter + (Math.random() < 0.5 ? Math.PI : 0);
