@@ -18,6 +18,7 @@
   var V = {
     sb: null,
     roomId: null,
+    prefix: 'plague-voice-',
     meId: null,
     meName: '',
     players: [],
@@ -36,10 +37,15 @@
     ui: {},
     connecting: false,
     phase: null,
-    nightBlocked: false
+    nightBlocked: false,
+    nightMute: true
   };
 
   /* ---------- helpers ---------- */
+  try {
+    if (localStorage.getItem('pv_night_mute') === '0') V.nightMute = false;
+  } catch (e) {}
+
   function el(tag, cls, txt) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -53,22 +59,26 @@
 
   /* ---------- ICE servers: بيسأل السيرفر لو فيه TURN، وإلا STUN ---------- */
   var icePromise = null;
+  var ICE_ENDPOINTS = [
+    '/api/ice',
+    'https://alta3on-turn.elta3on.workers.dev/api/ice'
+  ];
   function loadIce() {
     if (icePromise) return icePromise;
     icePromise = (async function () {
-      var base = STUN.slice();
-      try {
-        var r = await fetch('/api/ice', { headers: { 'accept': 'application/json' } });
-        if (r.ok) {
+      for (var i = 0; i < ICE_ENDPOINTS.length; i++) {
+        try {
+          var r = await fetch(ICE_ENDPOINTS[i], { headers: { 'accept': 'application/json' } });
+          if (!r.ok) continue;
           var j = await r.json();
-          if (j && j.iceServers && j.iceServers.length) {
+          if (j && j.turn === true && j.iceServers && j.iceServers.length) {
             V.iceServers = j.iceServers;
             V.relay = 'turn';
             return V.iceServers;
           }
-        }
-      } catch (e) {}
-      V.iceServers = base;
+        } catch (e) {}
+      }
+      V.iceServers = STUN.slice();
       V.relay = 'none';
       return V.iceServers;
     })();
@@ -131,12 +141,15 @@
     var row = el('div'); row.id = 'pv-row';
     V.ui.micBtn = el('button', 'pv-btn', '🎙 المايك');
     V.ui.spkBtn = el('button', 'pv-btn', '🔊 السماعة');
+    V.ui.nightBtn = el('button', 'pv-btn', '🌙 قفل الليل');
+    V.ui.nightBtn.type = 'button';
+    V.ui.nightBtn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); setNightMute(!V.nightMute); });
     V.ui.leaveBtn = el('button', 'pv-btn off', 'اقفل');
     [V.ui.micBtn, V.ui.spkBtn, V.ui.leaveBtn].forEach(function (b) { b.type = 'button'; });
     V.ui.micBtn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); setMic(!V.micOn); });
     V.ui.spkBtn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); setSpeaker(!V.speakerOn); });
     V.ui.leaveBtn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); leave(); });
-    row.appendChild(V.ui.micBtn); row.appendChild(V.ui.spkBtn); row.appendChild(V.ui.leaveBtn);
+    row.appendChild(V.ui.micBtn); row.appendChild(V.ui.spkBtn); row.appendChild(V.ui.nightBtn); row.appendChild(V.ui.leaveBtn);
 
     V.ui.note = el('div'); V.ui.note.id = 'pv-note';
 
@@ -182,6 +195,9 @@
     V.ui.micBtn.style.display = V.joined ? 'block' : 'none';
     V.ui.spkBtn.style.display = V.joined ? 'block' : 'none';
     V.ui.leaveBtn.style.display = V.joined ? 'block' : 'none';
+    V.ui.nightBtn.style.display = V.joined ? 'block' : 'none';
+    V.ui.nightBtn.className = 'pv-btn' + (V.nightMute ? '' : ' off');
+    V.ui.nightBtn.textContent = V.nightMute ? '🌙 قفل الليل' : '🌙 الليل مفتوح';
     V.ui.note.style.display = V.joined ? 'block' : 'none';
 
     if (!V.joined) {
@@ -342,7 +358,7 @@
   async function openChannel() {
     if (!V.sb || !V.roomId) return;
     closeChannel();
-    var name = 'plague-voice-' + V.roomId;
+    var name = (V.prefix || 'plague-voice-') + V.roomId;
     var opts = { config: { broadcast: { self: false }, presence: { key: String(V.meId || 'me') } } };
     var ch;
     try { ch = V.sb.channel(name, opts); } catch (e) { ch = V.sb.channel(name); }
@@ -604,6 +620,17 @@
     renderDock();
   }
 
+  function setNightMute(on) {
+    V.nightMute = !!on;
+    try { localStorage.setItem('pv_night_mute', V.nightMute ? '1' : '0'); } catch (e) {}
+    var blocked = V.nightMute && V.phase === 'night';
+    if (blocked !== V.nightBlocked) {
+      V.nightBlocked = blocked;
+      if (V.joined) send({ type: 'mute', from: V.meId, mic: applyMic() });
+    }
+    renderDock();
+  }
+
   function setSpeaker(on) {
     V.speakerOn = !!on;
     Object.keys(V.peers).forEach(function (pid) {
@@ -618,6 +645,7 @@
     attach: function (opts) {
       opts = opts || {};
       V.sb = opts.sb || V.sb;
+      if (opts.prefix) V.prefix = String(opts.prefix);
       var nextRoom = opts.roomId ? String(opts.roomId) : null;
       if (V.roomId && nextRoom !== V.roomId) {
         leave();
@@ -637,7 +665,7 @@
       if (newName && newName !== V.meName) { V.meName = newName; changed = true; }
       V.players = st.players || [];
       var phase = (st.room && st.room.phase) ? String(st.room.phase) : null;
-      var blocked = phase === 'night';
+      var blocked = V.nightMute && phase === 'night';
       if (blocked !== V.nightBlocked) {
         V.nightBlocked = blocked;
         if (V.joined) {
@@ -660,7 +688,7 @@
       if (V.dock) V.dock.style.display = 'none';
     },
     state: function () {
-      return { joined: V.joined, micOn: V.micOn, relay: V.relay, peers: Object.keys(V.peers), meId: V.meId, roomId: V.roomId };
+      return { joined: V.joined, micOn: V.micOn, relay: V.relay, peers: Object.keys(V.peers), meId: V.meId, roomId: V.roomId, nightMute: V.nightMute, nightBlocked: V.nightBlocked, phase: V.phase };
     },
     _test: { send: send, onSig: onSig, ensurePeer: ensurePeer, V: V, ui: V.ui }
   };
