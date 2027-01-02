@@ -744,9 +744,37 @@ const cityLoader = new GLTFLoader(cityManager);
 const streetTemplates = [];
 const skylineTemplates = [];
 let cityPending = STREET_MODELS.length + SKYLINE_MODELS.length;
+// ?fast=1 starts the player as soon as the street ring is built, instead of waiting
+// for the whole skyline. The street is what the player walks into; the distant blocks
+// arrive behind them.
+const FAST_START = QS.has('fast');
+let streetPending = STREET_MODELS.length;
+let skylinePending = SKYLINE_MODELS.length;
+let streetBuilt = false;
+let propsLoaded = false;
 function cityDone() {
   cityPending -= 1;
-  if (cityPending <= 0) buildCity();
+  if (cityPending <= 0 && !FAST_START) buildCity();
+}
+function maybeStart() {
+  if (!FAST_START) return;
+  if (streetBuilt && propsLoaded) setStartLoading(false);
+}
+function streetDone() {
+  streetPending -= 1;
+  if (streetPending > 0 || !FAST_START || streetBuilt) return;
+  buildStreet();
+  streetBuilt = true;
+  maybeStart();
+}
+function skylineDone() {
+  skylinePending -= 1;
+  if (skylinePending > 0 || !FAST_START) return;
+  buildSkyline();
+}
+function cityModelDone(bucket) {
+  if (bucket === streetTemplates) streetDone(); else skylineDone();
+  cityDone();
 }
 let cityMap = null;
 function prepCityModel(gltf, bucket) {
@@ -781,13 +809,13 @@ function prepCityModel(gltf, bucket) {
     const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
     if (merged) bucket.push({ geo: merged, size: size, minY: box.min.y });
   }
-  cityDone();
+  cityModelDone(bucket);
 }
 STREET_MODELS.forEach(function (n) {
-  cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, streetTemplates); }, undefined, cityDone);
+  cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, streetTemplates); }, undefined, function () { cityModelDone(streetTemplates); });
 });
 SKYLINE_MODELS.forEach(function (n) {
-  cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, skylineTemplates); }, undefined, cityDone);
+  cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, skylineTemplates); }, undefined, function () { cityModelDone(skylineTemplates); });
 });
 
 // Lit windows: a grid of small emissive quads on every facade, some on and some
@@ -915,7 +943,7 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
   scene.add(mesh);
 }
 
-function buildCity() {
+function buildStreet() {
   if (LITE || OFF.skyline) return;
   for (let i = streetTemplates.length - 1; i >= 0; i--) {
     if (streetTemplates[i].size.y < 0.4) streetTemplates.splice(i, 1);
@@ -923,9 +951,17 @@ function buildCity() {
   // the street: buildings on the far side of the pavement, facing in, a few tall
   // and many low, with gaps between them for side streets
   ringMesh(streetTemplates, 14, 30, 6, 9, 30, 26, 16, 0.09);
+  buildWindows();
+}
+function buildSkyline() {
+  if (LITE || OFF.skyline) return;
   // the distance: low-detail blocks further out, swallowed by the fog
   ringMesh(skylineTemplates, 18, 48, 18, 12, 26, 30, 14, 0.2);
-  buildWindows();
+}
+function buildCity() {
+  if (LITE || OFF.skyline) return;
+  buildStreet();
+  buildSkyline();
 }
 
 // Street lamps (visual poles + collision)
@@ -4149,7 +4185,8 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
       if (propsPending <= 0) {
         propsReady = true;
         buildProps();
-        setStartLoading(false);
+        propsLoaded = true;
+        if (FAST_START) maybeStart(); else setStartLoading(false);
       }
     }, undefined, function () {
       propsPending--;
@@ -4158,7 +4195,8 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
         // if no prop loaded, fall back to the placement cells so the street still
         // blocks where something was meant to stand
         if (!propBatches.length) for (let k = 0; k < propCells.length; k++) obstacles.push(propCells[k]);
-        setStartLoading(false);
+        propsLoaded = true;
+        if (FAST_START) maybeStart(); else setStartLoading(false);
       }
     });
   })(PROP_DEFS[i]);
