@@ -755,10 +755,27 @@ const atlasReady = QS.has('atlas')
     })
   : Promise.resolve();
 cityManager.setURLModifier(function (url) {
-  if (!/colormap\.png/i.test(url)) return url;
-  if (ATLAS_URL) return ATLAS_URL;
-  return QS.has('atlas') ? url : COLORMAP_1PX;
+  return /colormap\.png/i.test(url) ? COLORMAP_1PX : url;
 });
+// One texture for the whole city, built from the one fetched blob. The models themselves
+// keep the 1 px stub: letting all 28 of them decode and upload a 512x512 atlas cost about
+// 25 s in testing, and the merged wall material only ever uses one map anyway.
+let cityMapOwn = null;
+function atlasTexture() {
+  if (cityMapOwn || !ATLAS_URL) return cityMapOwn;
+  cityMapOwn = new THREE.TextureLoader().load(ATLAS_URL, function (t) {
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.needsUpdate = true;
+  });
+  cityMapOwn.flipY = false;
+  cityMapOwn.colorSpace = THREE.SRGBColorSpace;
+  cityMapOwn.wrapS = THREE.RepeatWrapping;
+  cityMapOwn.wrapT = THREE.RepeatWrapping;
+  return cityMapOwn;
+}
 const cityLoader = new GLTFLoader(cityManager);
 const streetTemplates = [];
 const skylineTemplates = [];
@@ -812,7 +829,7 @@ function prepCityModel(gltf, bucket) {
   m.traverse(function (o) {
     if (!o.isMesh || !o.geometry) return;
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
-    if (src && src.map && !cityMap) cityMap = src.map;
+    if (!cityMap) cityMap = QS.has('atlas') ? atlasTexture() : (src && src.map ? src.map : null);
     const g = o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
     if (g.attributes.uv1) g.deleteAttribute('uv1');
