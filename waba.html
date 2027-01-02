@@ -4638,6 +4638,12 @@ if (startButtons.length) setStartLoading(true);
 // exactly what the player is waiting on. Nothing here is a timer.
 const loadScreen = createLoadingScreen({ title: 'جارٍ التحميل' });
 loadScreen.mount();
+// the module ships a 94% background, which lets the title screen show through and puts two
+// headings on top of each other; make it solid while the bar is up
+(function () {
+  const el = document.querySelector('div[style*="z-index:9999"]');
+  if (el) el.style.background = '#0b0c0d';
+})();
 loadTotal = STREET_MODELS.length + PROP_DEFS.length;
 loadProgressHook = function () {
   const f = Math.max(0, Math.min(1, loadDone / Math.max(1, loadTotal)));
