@@ -2232,6 +2232,7 @@ function updateWave(dt) {
 
 // --- zombie senses and steering -------------------------------------------------
 const Z_VIEW = 15;          // how far it can see
+const Z_IDLE_STANDOFF = 5;  // idle walk-in distance; keep it well under Z_VIEW (see the idle branch)
 const Z_CONE = 0.35;        // cos of the half angle: about 70 degrees each side
 const Z_HEAR = 22;          // a gunshot carries this far
 
@@ -2359,10 +2360,12 @@ function updateZombies(dt) {
         }
         if (dist > 1.0) stepZombie(z, tx, tz, dt, speedNow);
       } else if (z.state === 'idle') {
-        // An idle zombie only wakes when the player walks into its 15 m view cone,
-        // so one spawned further out than that used to stand still for the whole
-        // wave. Out of sight it now ambles toward the player until it can see them.
-        if (dist > 12) stepZombie(z, player.x, player.z, dt, speedNow * 0.6);
+        // An idle zombie only wakes when the player walks into its view cone, so one
+        // that is not facing the player has to be walked in. Z_IDLE_STANDOFF must stay
+        // comfortably inside Z_VIEW: at 12 against a sight range of 15 it left a three
+        // metre band where the zombie was too close to bother moving and not facing the
+        // player, so it stood there for the rest of the night and the wave never closed.
+        if (dist > Z_IDLE_STANDOFF) stepZombie(z, player.x, player.z, dt, speedNow * 0.6);
       } else if (z.state === 'search') {
         z.searchT += dt;
         const dSeen = Math.hypot(z.lastSeenX - z.group.position.x, z.lastSeenZ - z.group.position.z);
