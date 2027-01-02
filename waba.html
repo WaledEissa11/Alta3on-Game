@@ -1222,23 +1222,44 @@ const vmCamera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1,
 // back automatically on the low quality tier so a phone does not turn into a
 // slideshow.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, amount: { value: 1.0 } },
+  // Film grade from the user's own write-up: desaturate, teal shadows, warm
+  // highlights, an S-curve and a small black lift. Runs on linear colour, before
+  // the output pass converts to sRGB.
+  uniforms: {
+    tDiffuse: { value: null },
+    uDesaturate: { value: 0.28 },
+    uContrast: { value: 0.14 },
+    uShadowTint: { value: new THREE.Vector3(0.02, 0.06, 0.12) },
+    uHighlightTint: { value: new THREE.Vector3(0.10, 0.04, -0.02) },
+    uShadowStrength: { value: 0.55 },
+    uHighlightStrength: { value: 0.55 },
+    uLift: { value: 0.015 },
+    uSaturation: { value: 1.0 }
+  },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: [
-    'uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;',
+    'uniform sampler2D tDiffuse;',
+    'uniform float uDesaturate;',
+    'uniform float uContrast;',
+    'uniform vec3 uShadowTint;',
+    'uniform vec3 uHighlightTint;',
+    'uniform float uShadowStrength;',
+    'uniform float uHighlightStrength;',
+    'uniform float uLift;',
+    'uniform float uSaturation;',
+    'varying vec2 vUv;',
     'void main() {',
-    '  vec2 d = (vUv - 0.5) * 0.0008;',
-    '  vec4 c;',
-    '  c.r = texture2D(tDiffuse, vUv + d).r;',
-    '  c.g = texture2D(tDiffuse, vUv).g;',
-    '  c.b = texture2D(tDiffuse, vUv - d).b;',
-    '  c.a = 1.0;',
-    '  float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));',
-    '  vec3 cool = c.rgb * vec3(0.82, 0.94, 1.16);',
-    '  vec3 warm = c.rgb * vec3(1.14, 1.02, 0.86);',
-    '  vec3 tinted = mix(cool, warm, smoothstep(0.10, 0.70, l));',
-    '  tinted = mix(tinted, tinted * tinted * (3.0 - 2.0 * tinted), 0.30);',
-    '  gl_FragColor = vec4(mix(c.rgb, tinted, amount), c.a);',
+    '  vec3 col = texture2D(tDiffuse, vUv).rgb;',
+    '  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));',
+    '  float shadowW = 1.0 - smoothstep(0.0, 0.5, l);',
+    '  float highlightW = smoothstep(0.5, 1.0, l);',
+    '  col += uShadowTint * shadowW * uShadowStrength;',
+    '  col += uHighlightTint * highlightW * uHighlightStrength;',
+    '  col = mix(col, vec3(l), uDesaturate);',
+    '  col = mix(vec3(l), col, uSaturation);',
+    '  col = (col - 0.5) * (1.0 + uContrast) + 0.5;',
+    '  col += uLift * (1.0 - l * l);',
+    '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
     '}'
   ].join('\n')
 };
