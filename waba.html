@@ -890,7 +890,15 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
   if (!merged) return;
   // a faint emissive so no wall is ever pure black: the window rows in the atlas
   // still read on a face the moon does not reach
-  const mat = new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true, emissive: 0x161a22 });
+  // Lambert cannot do normal, roughness or reflection: the walls read as painted
+  // cardboard whatever the lighting does. ?mats=1 puts the same atlas on a Standard
+  // material so the class change can be photographed on its own.
+  const mat = QS.has('mats')
+    ? new THREE.MeshStandardMaterial({
+        map: cityMap, vertexColors: true, emissive: 0x161a22,
+        roughness: 0.85, metalness: 0.0, envMapIntensity: 0.6
+      })
+    : new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true, emissive: 0x161a22 });
   const mesh = new THREE.Mesh(merged, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
