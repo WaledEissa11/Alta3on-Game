@@ -1347,7 +1347,14 @@ function playHumanAnim(holder, name, fade) {
   holder.current = next;
 }
 
-new GLTFLoader().load('models/player.glb', function (gltf) {
+// The co-op avatar model is half a megabyte and single player never draws it, so it is
+// not on the boot path: it loads when a room is joined or created, and attachAvatarModel
+// already tolerates a template that has not arrived yet, attaching on completion.
+let humanLoadStarted = false;
+function loadHumanModel() {
+  if (humanLoadStarted) return;
+  humanLoadStarted = true;
+  new GLTFLoader().load('models/player.glb', function (gltf) {
   const root = gltf.scene;
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
@@ -1369,7 +1376,8 @@ new GLTFLoader().load('models/player.glb', function (gltf) {
   for (let i = 0; i < avatarPool.length; i++) {
     if (!avatarPool[i].model) attachAvatarModel(avatarPool[i]);
   }
-}, undefined, function () {});
+  }, undefined, function () {});
+}
 
 // ===================== Weapon viewmodel =====================
 // The weapon has its own scene and its own camera and is drawn after the world
@@ -3426,6 +3434,7 @@ function leaveRoom() {
 }
 
 async function joinRoom(code, name, creator) {
+  loadHumanModel();
   leaveRoom();
   iAmCreator = !!creator;
   if (roomMsgEl) roomMsgEl.textContent = 'جارٍ الاتصال…';
