@@ -4636,13 +4636,15 @@ if (startButtons.length) setStartLoading(true);
 
 // The loading screen shows real progress: one step per street model and per prop, which is
 // exactly what the player is waiting on. Nothing here is a timer.
-const loadScreen = createLoadingScreen({ title: 'جارٍ التحميل' });
+const loadScreen = createLoadingScreen({ title: 'جارٍ التحميل', retryTimeout: 30 });
 loadScreen.mount();
 // the module ships a 94% background, which lets the title screen show through and puts two
 // headings on top of each other; make it solid while the bar is up
 (function () {
-  const el = document.querySelector('div[style*="z-index:9999"]');
-  if (el) el.style.background = '#0b0c0d';
+  const all = document.querySelectorAll('div');
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].style && all[i].style.zIndex === '9999') { all[i].style.background = '#0b0c0d'; break; }
+  }
 })();
 loadTotal = STREET_MODELS.length + PROP_DEFS.length;
 loadProgressHook = function () {
