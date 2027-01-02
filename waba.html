@@ -434,6 +434,44 @@ scene.background = new THREE.Color(LITE ? 0x101317 : 0x0a0e14);
 const HORIZON = 0x1a2430;
 scene.fog = (LITE || OFF.fog) ? new THREE.Fog(0x14181c, 11, 50) : new THREE.FogExp2(HORIZON, 0.018);
 
+// Environment: one small canvas gradient turned into a PMREM, so the concrete and
+// the metal have something to reflect. Built once at load, nothing per frame.
+function buildEnvironment() {
+  const size = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) ? 256 : 512;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = Math.max(64, Math.round(size / 2));
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0.00, '#0a0e14');   // zenith
+  grad.addColorStop(0.44, '#131c26');
+  grad.addColorStop(0.50, '#1a2430');   // horizon, the fog colour
+  grad.addColorStop(0.545, '#2a2218');  // warm band under the horizon
+  grad.addColorStop(0.64, '#12100c');
+  grad.addColorStop(1.00, '#0a0806');   // ground
+  g.fillStyle = grad; g.fillRect(0, 0, c.width, c.height);
+  // light pollution: eight soft warm blobs sitting on the horizon
+  for (let i = 0; i < 8; i++) {
+    const x = ((i + 0.5) / 8) * c.width + (Math.random() - 0.5) * 12;
+    const y = c.height * 0.5 + (Math.random() - 0.5) * 6;
+    const r = size * (0.06 + Math.random() * 0.05);
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, 'rgba(255, 176, 96, 0.22)');
+    rg.addColorStop(1, 'rgba(255, 176, 96, 0)');
+    g.fillStyle = rg;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  scene.environment = pmrem.fromEquirectangular(tex).texture;
+  if ('environmentIntensity' in scene) scene.environmentIntensity = 0.6;
+  tex.dispose();
+  pmrem.dispose();
+}
+if (!LITE) buildEnvironment();
+
 // Sky: one canvas texture on a dome. Gradient, faint stars, a moon with its glow.
 function makeSkyTexture() {
   const c = document.createElement('canvas');
