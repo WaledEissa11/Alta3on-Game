@@ -814,9 +814,15 @@ function prepCityModel(gltf, bucket) {
 STREET_MODELS.forEach(function (n) {
   cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, streetTemplates); }, undefined, function () { cityModelDone(streetTemplates); });
 });
-SKYLINE_MODELS.forEach(function (n) {
-  cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, skylineTemplates); }, undefined, function () { cityModelDone(skylineTemplates); });
-});
+// In fast-start mode the skyline is not requested until the props are in, so the
+// browser's few connections go to the street and the props first. That is what the
+// player is waiting on; the distant blocks can queue behind them.
+function loadSkylineModels() {
+  SKYLINE_MODELS.forEach(function (n) {
+    cityLoader.load('models/city/' + n + '.glb', function (g) { prepCityModel(g, skylineTemplates); }, undefined, function () { cityModelDone(skylineTemplates); });
+  });
+}
+if (!QS.has('fast')) loadSkylineModels();
 
 // Lit windows: a grid of small emissive quads on every facade, some on and some
 // off, warm and cold. One instanced mesh for the whole city, so it is one draw
@@ -4186,7 +4192,7 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
         propsReady = true;
         buildProps();
         propsLoaded = true;
-        if (FAST_START) maybeStart(); else setStartLoading(false);
+        if (FAST_START) { loadSkylineModels(); maybeStart(); } else setStartLoading(false);
       }
     }, undefined, function () {
       propsPending--;
@@ -4196,7 +4202,7 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
         // blocks where something was meant to stand
         if (!propBatches.length) for (let k = 0; k < propCells.length; k++) obstacles.push(propCells[k]);
         propsLoaded = true;
-        if (FAST_START) maybeStart(); else setStartLoading(false);
+        if (FAST_START) { loadSkylineModels(); maybeStart(); } else setStartLoading(false);
       }
     });
   })(PROP_DEFS[i]);
