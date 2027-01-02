@@ -1075,8 +1075,8 @@ function vmPlace() {
   const halfW = halfH * aspect;
   vmCamera.aspect = aspect;
   vmCamera.updateProjectionMatrix();
-  vmBase.x = halfW * 0.30;
-  vmBase.y = -halfH * 0.62;
+  vmBase.x = halfW * 0.26;
+  vmBase.y = -halfH * 0.70;
   gun.position.set(vmBase.x, vmBase.y, vmBase.z);
   gun.rotation.set(vmBase.rx, vmBase.ry, vmBase.rz);
 }
@@ -1101,7 +1101,7 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
   const holder = new THREE.Group();
   model.position.set(-mid.x, -mid.y, -mid.z);
   holder.add(model);
-  holder.rotation.y = Math.PI / 2 + 0.09;   // muzzle away, only a few degrees inward
+  holder.rotation.y = Math.PI / 2 + 0.34;   // muzzle away, turned so the receiver's side shows
   holder.rotation.z = 0.05;                 // a slight roll, no upward pitch
   const longest = Math.max(size.x, size.z, 0.001);
   const sc = (halfW * 1.2) / longest;
