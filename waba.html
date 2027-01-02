@@ -482,9 +482,14 @@ camera.add(playerLight);
 // ===================== World =====================
 const obstacles = [];
 const propCells = [];
-const KERB_R = 25.6;
+const KERB_R = 25.6;      // the kerb you can see: a step up, not a wall
+const PLAY_R = 35.4;      // the outer edge of the pavement
+const PAVE_Y = 0.22;      // top of the kerb, so the pavement is flush with it
+function groundHeightAt(x, z) {
+  return (x * x + z * z > KERB_R * KERB_R) ? PAVE_Y : 0;
+}
 function collides(x, z, r) {
-  const lim = KERB_R - r;
+  const lim = PLAY_R - r;
   if (x * x + z * z > lim * lim) return true;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
@@ -638,7 +643,7 @@ const paveGeo = new THREE.RingGeometry(25.6, 36, 72, 1);
 const paveMat = new THREE.MeshLambertMaterial({ color: 0x4a4a46 });
 const pave = new THREE.Mesh(paveGeo, paveMat);
 pave.rotation.x = -Math.PI / 2;
-pave.position.y = 0.06;
+pave.position.y = PAVE_Y;
 pave.receiveShadow = true;
 scene.add(pave);
 const kerb = new THREE.Mesh(
@@ -1126,7 +1131,7 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
   muzzleFlash.position.set(0, size.y * 0.06 * sc, -longest * 0.5 * sc);
   vmReady = true;
 }, undefined, function () {});// ===================== State / Player =====================
-const player = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0 };
+const player = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0, groundY: 0 };
 const state = {
   mode: 'start', paused: false,
   health: 100, score: 0, wave: 0, time: 0, lastDamage: -10,
@@ -1873,6 +1878,8 @@ function updateZombies(dt) {
 
       if (z.stagger > 0) z.stagger -= dt;
 
+      z.group.position.y = groundHeightAt(z.group.position.x, z.group.position.z);
+
       if (dist < 1.2 && z.attackCd <= 0) {
         z.attackT = 0;
         z.attackHit = false;
@@ -1976,7 +1983,10 @@ function update(dt) {
   state.gunKick *= Math.max(0, 1 - dt * 10);
 
   const bobY = moving ? Math.sin(player.bob) * 0.018 : 0;
-  camera.position.set(player.x, 1.50 + bobY, player.z);
+  // step up onto the pavement: the eye follows the ground instead of clipping into it
+  const gh = groundHeightAt(player.x, player.z);
+  player.groundY += (gh - player.groundY) * Math.min(1, dt * 12);
+  camera.position.set(player.x, 1.50 + player.groundY + bobY, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
 
   if (state.muzzleT > 0) {
