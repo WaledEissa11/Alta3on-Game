@@ -947,6 +947,7 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
   mesh.receiveShadow = false;
   mesh.frustumCulled = false;
   scene.add(mesh);
+  return mesh;
 }
 
 function buildStreet() {
@@ -959,10 +960,21 @@ function buildStreet() {
   ringMesh(streetTemplates, 14, 30, 6, 9, 30, 26, 16, 0.09);
   buildWindows();
 }
+// With fast start the player is already standing in the street when the distant
+// blocks arrive, so they must not appear as a batch: the skyline comes up from
+// invisible over a second and a bit, the way fog would lift.
+let skylineFade = null;
 function buildSkyline() {
   if (LITE || OFF.skyline) return;
   // the distance: low-detail blocks further out, swallowed by the fog
-  ringMesh(skylineTemplates, 18, 48, 18, 12, 26, 30, 14, 0.2);
+  const mesh = ringMesh(skylineTemplates, 18, 48, 18, 12, 26, 30, 14, 0.2);
+  if (!mesh) return;
+  if (mesh.material) {
+    mesh.material.transparent = true;
+    mesh.material.opacity = 0;
+    mesh.material.depthWrite = false;
+  }
+  skylineFade = { mesh: mesh, t0: performance.now(), dur: 1400 };
 }
 function buildCity() {
   if (LITE || OFF.skyline) return;
@@ -2897,6 +2909,15 @@ function loop(now) {
       renderer.autoClear = true;
     }
   } else {
+    if (skylineFade) {
+      const k = Math.min(1, (performance.now() - skylineFade.t0) / skylineFade.dur);
+      const m = skylineFade.mesh.material;
+      if (m) {
+        m.opacity = k;
+        if (k >= 1) { m.transparent = false; m.depthWrite = true; }
+      }
+      if (k >= 1) skylineFade = null;
+    }
     renderer.render(scene, camera);
     // the weapon is a second pass on top of the world
     if (vmReady) {
