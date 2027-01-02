@@ -59,29 +59,12 @@
 
   /* ---------- ICE servers: بيسأل السيرفر لو فيه TURN، وإلا STUN ---------- */
   var icePromise = null;
-  var ICE_ENDPOINTS = [
-    '/api/ice',
-    'https://alta3on-turn.elta3on.workers.dev/api/ice'
-  ];
   function loadIce() {
+    // STUN only: no relay is available for free, so peers behind strict NAT will not connect.
     if (icePromise) return icePromise;
-    icePromise = (async function () {
-      for (var i = 0; i < ICE_ENDPOINTS.length; i++) {
-        try {
-          var r = await fetch(ICE_ENDPOINTS[i], { headers: { 'accept': 'application/json' } });
-          if (!r.ok) continue;
-          var j = await r.json();
-          if (j && j.turn === true && j.iceServers && j.iceServers.length) {
-            V.iceServers = j.iceServers;
-            V.relay = 'turn';
-            return V.iceServers;
-          }
-        } catch (e) {}
-      }
-      V.iceServers = STUN.slice();
-      V.relay = 'none';
-      return V.iceServers;
-    })();
+    V.iceServers = STUN.slice();
+    V.relay = 'none';
+    icePromise = Promise.resolve(V.iceServers);
     return icePromise;
   }
 
@@ -215,8 +198,11 @@
     V.ui.spkBtn.textContent = V.speakerOn ? '🔊 السماعة' : '🔈 مكتوم';
 
     var n = '';
+    var failed = 0;
+    Object.keys(V.peers).forEach(function (pid) { if (V.peers[pid].status === 'failed') failed++; });
     if (V.nightBlocked) n = 'الليل: الكلام مقفول للكل لحد الفجر.';
-    else if (V.relay !== 'turn') n = 'الاتصال مباشر. لو حد مش واصل، شبكته ورا NAT ومحتاجه سيرفر توصيل.';
+    else if (failed > 0) n = 'اللي جنبه «مش واصل» شبكته ورا NAT ومفيش سيرفر توصيل. لو كنتم على نفس الواي فاي هتسمعوا بعض.';
+    else n = 'الاتصال مباشر من غير سيرفر توصيل.';
     V.ui.note.textContent = n;
     renderPeers();
   }
