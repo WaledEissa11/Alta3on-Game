@@ -1153,32 +1153,13 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
   // hand and a forearm built from primitives, parented to the gun so they ride the
   // recoil and the lowered pose with it.
   holder.updateMatrixWorld(true);
-  const sleeveMat = new THREE.MeshLambertMaterial({ color: 0x4d5349 });
-  const cuffMat = new THREE.MeshLambertMaterial({ color: 0x3a4038 });
+  // where each hand goes on the weapon: the grip behind, the fore-end in front
   const gripPt = new THREE.Vector3(-size.x * 0.13, -size.y * 0.10, 0).applyMatrix4(holder.matrix);
   const forePt = new THREE.Vector3(size.x * 0.20, -size.y * 0.08, 0).applyMatrix4(holder.matrix);
-  const up = new THREE.Vector3(0, 1, 0);
-  function addArm(hand, shoulder, thick) {
-    // a hand wrapped round the weapon: palm, four fingers over the top, a thumb,
-    // then a cuff and a forearm running back out of frame
-    const dir = new THREE.Vector3().subVectors(shoulder, hand);
-    const len = dir.length();
-    const unit = dir.clone().normalize();
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(thick * 1.35, thick * 1.45, thick * 1.1, 8, 1), cuffMat);
-    cuff.position.copy(hand).addScaledVector(unit, thick * 1.1);
-    cuff.quaternion.setFromUnitVectors(up, unit);
-    gun.add(cuff);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(thick * 1.3, thick * 2.0, len, 9, 1), sleeveMat);
-    arm.position.copy(hand).addScaledVector(unit, len * 0.5 + thick * 1.6);
-    arm.quaternion.setFromUnitVectors(up, unit);
-    gun.add(arm);
-  }
   // shoulders sit low and close to the camera, so the forearms run back along
   // the bottom of the frame instead of dropping straight down
   const gripShoulder = new THREE.Vector3(0.34, -0.14, 0.80);
   const foreShoulder = new THREE.Vector3(0.24, -0.16, 0.72);
-  addArm(gripPt, gripShoulder, 0.055);
-  addArm(forePt, foreShoulder, 0.052);
 
   // Modelled first-person arms: "Low Poly Arms (Rigged)" by DevMops, CC0.
   // The mesh is two forearms with hands and no bones, so it is split down the
@@ -1212,7 +1193,7 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), back);
       m.position.copy(handAt);
       const len = Math.max(bb.max.z - bb.min.z, 0.001);
-      m.scale.setScalar(0.46 / len);
+      m.scale.setScalar(0.62 / len);
       gun.add(m);
     }
     limb(rightArr, gripPt, gripShoulder);
