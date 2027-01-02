@@ -1,0 +1,11 @@
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/models/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/waba
+  Cache-Control: public, max-age=0, must-revalidate
+
+/waba.html
+  Cache-Control: public, max-age=0, must-revalidate
