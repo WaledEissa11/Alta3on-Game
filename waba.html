@@ -610,123 +610,9 @@ function makeAsphaltTexture() {
   t.anisotropy = 4;
   return t;
 }
-// ---- Procedural PBR surfaces -------------------------------------------------
-// Value noise generated once at load into a normal map and an ORM map (AO in R,
-// roughness in G, metalness in B). Nothing is downloaded and nothing runs per frame.
-const PBR_SIZE = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) ? 96 : 192;
-const PBR_CACHE = new Map();
-function pbrHash(x, y) {
-  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-function pbrNoise(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = pbrHash(xi, yi), b = pbrHash(xi + 1, yi);
-  const c = pbrHash(xi, yi + 1), d = pbrHash(xi + 1, yi + 1);
-  return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
-}
-function pbrFbm(x, y, oct) {
-  let s = 0, amp = 1, f = 1, tot = 0;
-  for (let i = 0; i < oct; i++) { s += pbrNoise(x * f, y * f) * amp; tot += amp; amp *= 0.5; f *= 2; }
-  return s / tot;
-}
-const PBR_RECIPES = {
-  asphalt: {
-    normalStrength: 1.5,
-    height: function (u, v) { return pbrFbm(u * 30, v * 30, 3) * 0.7 + pbrFbm(u * 3, v * 3, 2) * 0.3; },
-    roughness: function (u, v, h) { return 0.90 + h * 0.05; },
-    metalness: function () { return 0.0; },
-    ao: function (u, v, h) { return 0.75 + h * 0.25; }
-  },
-  concrete: {
-    normalStrength: 2.0,
-    height: function (u, v) {
-      const base = pbrFbm(u * 6, v * 6, 4);
-      const fine = pbrNoise(u * 40, v * 40) * 0.15;
-      const crackVal = Math.abs(pbrFbm(u * 2 + 0.3, v * 2.5 + 0.7, 3) - 0.5);
-      const crack = crackVal < 0.04 ? (1 - crackVal / 0.04) * 0.5 : 0;
-      return Math.max(0, Math.min(1, base * 0.8 + fine * 0.2 - crack * 0.6));
-    },
-    roughness: function (u, v, h) { return 0.78 + (1 - h) * 0.18; },
-    metalness: function () { return 0.0; },
-    ao: function (u, v, h) { return 0.7 + h * 0.3; }
-  }
-};
-// returns { normalMap, ormMap } for a preset, cached, with its own repeat
-function pbrMaps(preset, rx, ry) {
-  // generated once per preset and cloned for each repeat: cloning shares the
-  // pixel data, so a second surface costs nothing
-  if (PBR_CACHE.has(preset)) {
-    const base = PBR_CACHE.get(preset);
-    const n = base.normalMap.clone(); n.repeat.set(rx, ry); n.needsUpdate = true;
-    const o = base.ormMap.clone(); o.repeat.set(rx, ry); o.needsUpdate = true;
-    return { normalMap: n, ormMap: o };
-  }
-  const rec = PBR_RECIPES[preset];
-  const size = PBR_SIZE, count = size * size;
-  const height = new Float32Array(count);
-  const orm = new Uint8Array(count * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = y * size + x;
-      const u = x / size, v = y / size;
-      const h = Math.max(0, Math.min(1, rec.height(u, v)));
-      height[idx] = h;
-      orm[idx * 4 + 0] = Math.round(Math.max(0, Math.min(1, rec.ao(u, v, h))) * 255);
-      orm[idx * 4 + 1] = Math.round(Math.max(0, Math.min(1, rec.roughness(u, v, h))) * 255);
-      orm[idx * 4 + 2] = Math.round(Math.max(0, Math.min(1, rec.metalness(u, v, h))) * 255);
-      orm[idx * 4 + 3] = 255;
-    }
-  }
-  const normal = new Uint8Array(count * 4);
-  const strength = rec.normalStrength || 1.0;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = y * size + x;
-      const xm = (x - 1 + size) % size, xp = (x + 1) % size;
-      const ym = (y - 1 + size) % size, yp = (y + 1) % size;
-      const dX = (height[y * size + xp] - height[y * size + xm]) * strength;
-      const dY = (height[yp * size + x] - height[ym * size + x]) * strength;
-      const nX = -dX, nY = -dY, nZ = 1.0;
-      const len = Math.sqrt(nX * nX + nY * nY + nZ * nZ);
-      normal[idx * 4 + 0] = Math.round((nX / len * 0.5 + 0.5) * 255);
-      normal[idx * 4 + 1] = Math.round((nY / len * 0.5 + 0.5) * 255);
-      normal[idx * 4 + 2] = Math.round((nZ / len * 0.5 + 0.5) * 255);
-      normal[idx * 4 + 3] = 255;
-    }
-  }
-  function tex(data) {
-    const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true;
-    t.colorSpace = THREE.NoColorSpace;
-    t.repeat.set(rx, ry);
-    t.anisotropy = 4;
-    t.needsUpdate = true;
-    return t;
-  }
-  const out = { normalMap: tex(normal), ormMap: tex(orm) };
-  PBR_CACHE.set(preset, out);
-  const n2 = out.normalMap.clone(); n2.repeat.set(rx, ry); n2.needsUpdate = true;
-  const o2 = out.ormMap.clone(); o2.repeat.set(rx, ry); o2.needsUpdate = true;
-  return { normalMap: n2, ormMap: o2 };
-}
-
-const cityMaps = pbrMaps('concrete', 4, 4);
-const groundMaps = (LITE || OFF.ground) ? null : pbrMaps('asphalt', 14, 14);
 const groundMat = (LITE || OFF.ground)
   ? new THREE.MeshLambertMaterial({ color: 0x393e46 })
-  : new THREE.MeshStandardMaterial({
-      color: 0xb9bcc0, map: makeAsphaltTexture(),
-      normalMap: groundMaps.normalMap, normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: groundMaps.ormMap, metalnessMap: groundMaps.ormMap,
-      roughness: 1.0, metalness: 1.0
-    });
+  : new THREE.MeshLambertMaterial({ color: 0xb9bcc0, map: makeAsphaltTexture() });
 const ground = new THREE.Mesh(groundGeo, groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
@@ -819,13 +705,7 @@ function makeFacadeTexture() {
 // Kenney City Kit (CC0): modelled buildings, a pavement and a kerb, instead of
 // generated boxes with painted windows.
 const paveGeo = new THREE.RingGeometry(25.6, 36, 72, 1);
-const paveMaps = pbrMaps('concrete', 10, 10);
-const paveMat = new THREE.MeshStandardMaterial({
-  color: 0x4a4a46,
-  normalMap: paveMaps.normalMap, normalScale: new THREE.Vector2(0.9, 0.9),
-  roughnessMap: paveMaps.ormMap, metalnessMap: paveMaps.ormMap,
-  roughness: 1.0, metalness: 1.0
-});
+const paveMat = new THREE.MeshLambertMaterial({ color: 0x4a4a46 });
 const pave = new THREE.Mesh(paveGeo, paveMat);
 pave.rotation.x = -Math.PI / 2;
 pave.position.y = PAVE_Y;
@@ -1010,12 +890,7 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
   if (!merged) return;
   // a faint emissive so no wall is ever pure black: the window rows in the atlas
   // still read on a face the moon does not reach
-  const mat = new THREE.MeshStandardMaterial({
-    map: cityMap, vertexColors: true, emissive: 0x161a22,
-    normalMap: cityMaps.normalMap, normalScale: new THREE.Vector2(0.6, 0.6),
-    roughnessMap: cityMaps.ormMap, metalnessMap: cityMaps.ormMap,
-    roughness: 1.0, metalness: 1.0
-  });
+  const mat = new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true, emissive: 0x161a22 });
   const mesh = new THREE.Mesh(merged, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
@@ -1348,44 +1223,23 @@ const vmCamera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1,
 // back automatically on the low quality tier so a phone does not turn into a
 // slideshow.
 const GradeShader = {
-  // Film grade from the user's own write-up: desaturate, teal shadows, warm
-  // highlights, an S-curve and a small black lift. Runs on linear colour, before
-  // the output pass converts to sRGB.
-  uniforms: {
-    tDiffuse: { value: null },
-    uDesaturate: { value: 0.16 },
-    uContrast: { value: 0.14 },
-    uShadowTint: { value: new THREE.Vector3(0.02, 0.06, 0.12) },
-    uHighlightTint: { value: new THREE.Vector3(0.10, 0.04, -0.02) },
-    uShadowStrength: { value: 0.18 },
-    uHighlightStrength: { value: 0.30 },
-    uLift: { value: 0.010 },
-    uSaturation: { value: 1.0 }
-  },
+  uniforms: { tDiffuse: { value: null }, amount: { value: 1.0 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: [
-    'uniform sampler2D tDiffuse;',
-    'uniform float uDesaturate;',
-    'uniform float uContrast;',
-    'uniform vec3 uShadowTint;',
-    'uniform vec3 uHighlightTint;',
-    'uniform float uShadowStrength;',
-    'uniform float uHighlightStrength;',
-    'uniform float uLift;',
-    'uniform float uSaturation;',
-    'varying vec2 vUv;',
+    'uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;',
     'void main() {',
-    '  vec3 col = texture2D(tDiffuse, vUv).rgb;',
-    '  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));',
-    '  float shadowW = 1.0 - smoothstep(0.0, 0.5, l);',
-    '  float highlightW = smoothstep(0.5, 1.0, l);',
-    '  col += uShadowTint * shadowW * uShadowStrength;',
-    '  col += uHighlightTint * highlightW * uHighlightStrength;',
-    '  col = mix(col, vec3(l), uDesaturate);',
-    '  col = mix(vec3(l), col, uSaturation);',
-    '  col = (col - 0.5) * (1.0 + uContrast) + 0.5;',
-    '  col += uLift * (1.0 - l * l);',
-    '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
+    '  vec2 d = (vUv - 0.5) * 0.0008;',
+    '  vec4 c;',
+    '  c.r = texture2D(tDiffuse, vUv + d).r;',
+    '  c.g = texture2D(tDiffuse, vUv).g;',
+    '  c.b = texture2D(tDiffuse, vUv - d).b;',
+    '  c.a = 1.0;',
+    '  float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));',
+    '  vec3 cool = c.rgb * vec3(0.82, 0.94, 1.16);',
+    '  vec3 warm = c.rgb * vec3(1.14, 1.02, 0.86);',
+    '  vec3 tinted = mix(cool, warm, smoothstep(0.10, 0.70, l));',
+    '  tinted = mix(tinted, tinted * tinted * (3.0 - 2.0 * tinted), 0.30);',
+    '  gl_FragColor = vec4(mix(c.rgb, tinted, amount), c.a);',
     '}'
   ].join('\n')
 };
