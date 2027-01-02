@@ -739,7 +739,7 @@ const SKYLINE_MODELS = [
 const COLORMAP_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
 const cityManager = new THREE.LoadingManager();
 cityManager.setURLModifier(function (url) {
-  return (QS.has('noatlas') && /colormap\.png/i.test(url)) ? COLORMAP_1PX : url;
+  return /colormap\.png/i.test(url) ? COLORMAP_1PX : url;
 });
 const cityLoader = new GLTFLoader(cityManager);
 const streetTemplates = [];
