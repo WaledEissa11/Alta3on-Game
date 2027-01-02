@@ -1218,16 +1218,28 @@ function setupPost() {
   vmPass.clear = false;
   vmPass.clearDepth = true;
   composer.addPass(vmPass);
-  bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.45, 0.6, 0.85);
-  composer.addPass(bloomPass);
-  gradePass = new ShaderPass(GradeShader);
-  composer.addPass(gradePass);
-  vignettePass = new ShaderPass(VignetteShader);
-  vignettePass.uniforms.offset.value = 0.85;
-  vignettePass.uniforms.darkness.value = 0.35;
-  composer.addPass(vignettePass);
-  filmPass = new FilmPass(0.06, 0.4);
-  composer.addPass(filmPass);
+  // ?post=bloom,grade,vig,film picks which effects run, so each one can be judged
+  // on its own instead of guessing at the whole chain
+  const want = QS.get('post') || 'bloom,grade,vig,film';
+  const on = function (n) { return want.indexOf(n) >= 0; };
+  if (on('bloom')) {
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.45, 0.6, 0.85);
+    composer.addPass(bloomPass);
+  }
+  if (on('grade')) {
+    gradePass = new ShaderPass(GradeShader);
+    composer.addPass(gradePass);
+  }
+  if (on('vig')) {
+    vignettePass = new ShaderPass(VignetteShader);
+    vignettePass.uniforms.offset.value = 0.85;
+    vignettePass.uniforms.darkness.value = 0.35;
+    composer.addPass(vignettePass);
+  }
+  if (on('film')) {
+    filmPass = new FilmPass(0.06, 0.4);
+    composer.addPass(filmPass);
+  }
   composer.addPass(new OutputPass());
 }
 setupPost();
