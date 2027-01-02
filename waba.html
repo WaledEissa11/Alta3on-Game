@@ -676,7 +676,9 @@ function prepCityModel(gltf, bucket) {
   // every kit model is one textured mesh on the same atlas, so the whole building
   // becomes one geometry and the night grade goes in as a flat vertex colour.
   // That is what lets the ring draw in a single call.
-  const shade = 0.26 + Math.random() * 0.14;
+  // vertex colours are linear, so the same number that read as a dark material
+  // colour reads about twice as bright here: keep it low.
+  const shade = 0.105 + Math.random() * 0.06;
   const geos = [];
   m.traverse(function (o) {
     if (!o.isMesh || !o.geometry) return;
