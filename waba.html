@@ -3718,6 +3718,11 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
   })(PROP_DEFS[i]);
 }
 
+// debug surface, only with ?debug=1: lets the collision be walked and measured
+if (QS.has('debug')) {
+  window.__waba = { player: player, obstacles: obstacles, collides: collides, camera: camera };
+}
+
 // ===================== Init =====================
 scene.updateMatrixWorld(true);
 updateHUD();
