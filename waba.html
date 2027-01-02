@@ -1173,8 +1173,12 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
     arm.quaternion.setFromUnitVectors(up, unit);
     gun.add(arm);
   }
-  addArm(gripPt, new THREE.Vector3(0.92, -1.05, -0.30), 0.055);
-  addArm(forePt, new THREE.Vector3(0.52, -1.10, -0.18), 0.052);
+  // shoulders sit low and close to the camera, so the forearms run back along
+  // the bottom of the frame instead of dropping straight down
+  const gripShoulder = new THREE.Vector3(0.62, -0.50, 0.30);
+  const foreShoulder = new THREE.Vector3(0.34, -0.52, 0.34);
+  addArm(gripPt, gripShoulder, 0.055);
+  addArm(forePt, foreShoulder, 0.052);
 
   // Modelled first-person arms: "Low Poly Arms (Rigged)" by DevMops, CC0.
   // The mesh is two forearms with hands and no bones, so it is split down the
@@ -1208,11 +1212,11 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), back);
       m.position.copy(handAt);
       const len = Math.max(bb.max.z - bb.min.z, 0.001);
-      m.scale.setScalar(0.40 / len);
+      m.scale.setScalar(0.46 / len);
       gun.add(m);
     }
-    limb(rightArr, gripPt, new THREE.Vector3(0.92, -1.05, -0.30));
-    limb(leftArr, forePt, new THREE.Vector3(0.52, -1.10, -0.18));
+    limb(rightArr, gripPt, gripShoulder);
+    limb(leftArr, forePt, foreShoulder);
   }, undefined, function () {});
   vmReady = true;
 }, undefined, function () {});// ===================== State / Player =====================
