@@ -3918,7 +3918,7 @@ for (let i = 0; i < PROP_DEFS.length; i++) {
 
 // debug surface, only with ?debug=1: lets the collision be walked and measured
 if (QS.has('debug')) {
-  window.__waba = { player: player, obstacles: obstacles, collides: collides, camera: camera };
+  window.__waba = { player: player, obstacles: obstacles, collides: collides, camera: camera, gun: gun, vmScene: vmScene, vmCamera: vmCamera, zombies: zombies, THREE: THREE };
 }
 
 // ===================== Init =====================
