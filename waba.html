@@ -1540,6 +1540,10 @@ let toSpawn = 0;
 let spawnTimer = 0;
 let restTimer = 0;
 let maxActive = 10;
+// A wave must never wait forever for a slot that will not open. spawnFails counts
+// spawns that failed in a row; spawnQuiet is how long nothing has spawned at all.
+let spawnFails = 0;
+let spawnQuiet = 0;
 let fireCd = 0;
 
 const keys = Object.create(null);
@@ -1865,6 +1869,8 @@ function startWave(n) {
   maxActive = Math.min(10, 6 + n);
   waveState = 'spawning';
   spawnTimer = 1.2;
+  spawnFails = 0;
+  spawnQuiet = 0;
   updateWaveUI();
   showChapter(arabicNight(n));
 }
@@ -1874,6 +1880,17 @@ function spawnZombie() {
   let slot = null;
   for (let i = 0; i < zombies.length; i++) {
     if (!zombies[i].active) { slot = zombies[i]; break; }
+  }
+  // The slot cap is about how many are on the street, and a corpse mid-death is not
+  // on the street. Without this the pool fills with bodies for 2.2 s each, every spawn
+  // fails, and the wave can never reach its count. Take the oldest corpse instead.
+  if (!slot) {
+    let oldest = null;
+    for (let i = 0; i < zombies.length; i++) {
+      const c = zombies[i];
+      if (c.active && c.dying && c.deadT > 0.6 && (!oldest || c.deadT > oldest.deadT)) oldest = c;
+    }
+    if (oldest) { oldest.active = false; oldest.group.visible = false; slot = oldest; }
   }
   if (!slot) return false;
 
@@ -2195,21 +2212,36 @@ function updateWave(dt) {
 
   if (waveState === 'spawning') {
     spawnTimer -= dt;
+    let activeAlive = 0;
+    for (let i = 0; i < zombies.length; i++) {
+      if (zombies[i].active && !zombies[i].dying) activeAlive++;
+    }
     if (toSpawn > 0 && spawnTimer <= 0) {
-      let activeAlive = 0;
-      for (let i = 0; i < zombies.length; i++) {
-        if (zombies[i].active && !zombies[i].dying) activeAlive++;
-      }
       if (activeAlive < maxActive) {
         if (spawnZombie()) {
           toSpawn--;
+          spawnFails = 0;
+          spawnQuiet = 0;
           spawnTimer = Math.max(0.75, 2.0 - 0.1 * state.wave);
         } else {
+          // A failed spawn must not be free: six in a row and the wave gives up on
+          // that zombie. A night with fewer of them is a small loss, a night that
+          // waits forever for a slot is a broken game.
+          spawnFails++;
+          if (spawnFails >= 6) { toSpawn--; spawnFails = 0; }
           spawnTimer = 0.3;
         }
       } else {
         spawnTimer = 0.35;
       }
+    }
+    // And spawning needs a way out that does not depend on spawnZombie at all: if
+    // nothing has spawned for four seconds and nothing is left alive, close the wave.
+    if (toSpawn > 0 && activeAlive === 0) {
+      spawnQuiet += dt;
+      if (spawnQuiet > 4) { toSpawn = 0; spawnQuiet = 0; spawnFails = 0; }
+    } else {
+      spawnQuiet = 0;
     }
     if (toSpawn <= 0) waveState = 'clearing';
   } else if (waveState === 'clearing') {
