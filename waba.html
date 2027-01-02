@@ -2106,10 +2106,13 @@ function stepZombie(z, tx, tz, dt, speed) {
     const nx = z.group.position.x + Math.sin(a) * speed * dt;
     const nz = z.group.position.z + Math.cos(a) * speed * dt;
     if (!collides(nx, nz, 0.32)) {
+      // count the ground actually covered, not the speed it meant to walk: a
+      // zombie sliding along a car must not cycle its legs at full stride
+      const covered = Math.hypot(nx - z.group.position.x, nz - z.group.position.z);
       z.group.position.x = nx;
       z.group.position.z = nz;
       z.moveAngle = a;
-      z.moved += speed * dt;
+      z.moved += covered;
       return true;
     }
   }
@@ -2193,6 +2196,11 @@ function updateZombies(dt) {
           tz += ux * 2.4 * z.side;
         }
         if (dist > 1.0) stepZombie(z, tx, tz, dt, speedNow);
+      } else if (z.state === 'idle') {
+        // An idle zombie only wakes when the player walks into its 15 m view cone,
+        // so one spawned further out than that used to stand still for the whole
+        // wave. Out of sight it now ambles toward the player until it can see them.
+        if (dist > 12) stepZombie(z, player.x, player.z, dt, speedNow * 0.6);
       } else if (z.state === 'search') {
         z.searchT += dt;
         const dSeen = Math.hypot(z.lastSeenX - z.group.position.x, z.lastSeenZ - z.group.position.z);
