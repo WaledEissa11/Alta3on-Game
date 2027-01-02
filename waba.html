@@ -421,7 +421,8 @@ renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // ACES keeps the bright windows from clipping to white and the shadows off black
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+// ?exp=0.9 renders a stop darker, so the exposure can be judged side by side
+renderer.toneMappingExposure = 1.35 * (parseFloat(QS.get('exp') || '1') || 1);
 // one shadow pass from the moon, a tight camera around the player
 renderer.shadowMap.enabled = !QS.has('noshadow');
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -523,7 +524,7 @@ const camera = new THREE.PerspectiveCamera(74, window.innerWidth / Math.max(1, w
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const hemi = new THREE.HemisphereLight(0x5a6b85, 0x2a2620, 1.2);
+const hemi = new THREE.HemisphereLight(0x5a6b85, 0x2a2620, 1.55);
 scene.add(hemi);
 const dirLight = new THREE.DirectionalLight(0x9db4d4, 1.0);
 dirLight.position.set(-10, 25, 8);
