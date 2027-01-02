@@ -744,7 +744,7 @@ function ringMesh(templates, count, rMin, rVar, hMin, hSpread, hMax, sMax, jitte
   if (!merged) return;
   // a faint emissive so no wall is ever pure black: the window rows in the atlas
   // still read on a face the moon does not reach
-  const mat = new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true, emissive: 0x0b0f16 });
+  const mat = new THREE.MeshLambertMaterial({ map: cityMap, vertexColors: true, emissive: 0x161a22 });
   const mesh = new THREE.Mesh(merged, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
