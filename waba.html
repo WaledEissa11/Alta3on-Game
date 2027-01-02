@@ -2409,8 +2409,10 @@ function updateZombies(dt) {
         z.lastSeenZ = player.z;
         z.lostT = 0;
       } else if (z.state === 'hunt') {
+        // Once it has seen the player it commits: the old 0.9 s grace made them drop
+        // back to search every few steps and stutter in place instead of closing.
         z.lostT += 0.24;
-        if (z.lostT > 0.9) { z.state = 'search'; z.searchT = 0; }
+        if (z.lostT > 2.8) { z.state = 'search'; z.searchT = 0; }
       }
     }
     // Turn, do not snap. The body follows the way it is walking and only swings
@@ -2458,7 +2460,7 @@ function updateZombies(dt) {
         // comfortably inside Z_VIEW: at 12 against a sight range of 15 it left a three
         // metre band where the zombie was too close to bother moving and not facing the
         // player, so it stood there for the rest of the night and the wave never closed.
-        if (dist > Z_IDLE_STANDOFF) stepZombie(z, player.x, player.z, dt, speedNow * 0.6);
+        if (dist > Z_IDLE_STANDOFF) stepZombie(z, player.x, player.z, dt, speedNow * 0.8);
       } else if (z.state === 'search') {
         z.searchT += dt;
         const dSeen = Math.hypot(z.lastSeenX - z.group.position.x, z.lastSeenZ - z.group.position.z);
