@@ -1218,10 +1218,8 @@ function setupPost() {
   composer = new EffectComposer(renderer);
   composer.setSize(w, h);
   composer.addPass(new RenderPass(scene, camera));
-  const vmPass = new RenderPass(vmScene, vmCamera);
-  vmPass.clear = false;
-  vmPass.clearDepth = true;
-  composer.addPass(vmPass);
+  // the weapon is NOT a composer pass any more: inside the chain it kept
+  // disappearing. It is drawn straight onto the canvas after the composer.
   // ?post=bloom,grade,vig,film picks which effects run, so each one can be judged
   // on its own instead of guessing at the whole chain
   // film grain is out of the default chain: at 844x390 it reads as a milky
@@ -2783,8 +2781,15 @@ function loop(now) {
   skyDome.position.x = camera.position.x;
   skyDome.position.z = camera.position.z;
   if (composer) {
-    // the composer draws the world and the weapon as two passes, then the effects
+    // the composer draws the world and the effects, then the weapon goes straight
+    // onto the canvas on top, so it cannot be swallowed by the chain
     composer.render();
+    if (vmReady) {
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(vmScene, vmCamera);
+      renderer.autoClear = true;
+    }
   } else {
     renderer.render(scene, camera);
     // the weapon is a second pass on top of the world
