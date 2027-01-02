@@ -525,7 +525,7 @@ const camera = new THREE.PerspectiveCamera(74, window.innerWidth / Math.max(1, w
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const hemi = new THREE.HemisphereLight(0x5a6b85, 0x2a2620, 1.55);
+const hemi = new THREE.HemisphereLight(0x5a6b85, 0x2a2620, 2.45);
 scene.add(hemi);
 const dirLight = new THREE.DirectionalLight(0x9db4d4, 1.0);
 dirLight.position.set(-10, 25, 8);
@@ -548,7 +548,8 @@ camera.add(playerLight);
 const obstacles = [];
 const propCells = [];
 const KERB_R = 25.6;      // the kerb you can see: a step up, not a wall
-const PLAY_R = 35.4;      // the outer edge of the pavement
+const PLAY_R = 28.6;      // just inside the building line: the old 35.4 was past the
+                            // facades, so the gaps between buildings had an invisible wall
 const PAVE_Y = 0.22;      // top of the kerb, so the pavement is flush with it
 function groundHeightAt(x, z) {
   return (x * x + z * z > KERB_R * KERB_R) ? PAVE_Y : 0;
@@ -1531,7 +1532,10 @@ new GLTFLoader().load('models/rifle.glb', function (gltf) {
   // The mesh is two forearms with hands and no bones, so it is split down the
   // middle and each half is rigid, turned from the shoulder onto the weapon.
   const armMat = new THREE.MeshLambertMaterial({ color: 0x6f5643 });
-  new GLTFLoader().load('models/arms_low_poly.glb', function (ag) {
+  // The arms model is two flat forearms and it read as a plank across the bottom of the
+  // frame. The rifle alone looks better than that, so the arms are off by default and
+  // ?arms=1 brings them back for comparison.
+  if (QS.has('arms')) new GLTFLoader().load('models/arms_low_poly.glb', function (ag) {
     ag.scene.updateMatrixWorld(true);
     let src = null;
     ag.scene.traverse(function (o) { if (o.isMesh && !src) src = o; });
