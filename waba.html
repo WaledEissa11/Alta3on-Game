@@ -295,12 +295,12 @@
     </p>
     <p class="controls" id="controls"></p>
     <div class="field"><span>اسمك</span><input id="pname" type="text" maxlength="12" autocomplete="off" dir="rtl" placeholder="اكتب اسمك" /></div>
-    <button id="play" type="button">العب لوحدك</button>
+    <button id="play" type="button" data-label="العب لوحدك" disabled>…جارٍ التحميل</button>
     <div id="room-actions">
-      <button id="create" type="button" class="ghost">ابدأ غرفة</button>
+      <button id="create" type="button" class="ghost" data-label="ابدأ غرفة" disabled>…جارٍ التحميل</button>
       <div class="code-row">
         <input id="code" type="text" maxlength="4" autocomplete="off" placeholder="الكود" />
-        <button id="join" type="button" class="ghost">ادخل بكود</button>
+        <button id="join" type="button" class="ghost" data-label="ادخل بكود" disabled>…جارٍ التحميل</button>
       </div>
       <p class="dim" id="room-msg"></p>
     </div>
@@ -335,10 +335,10 @@
 </div>
 
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -350,7 +350,7 @@ import { FilmPass } from 'three/addons/postprocessing/FilmPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { createRoles, ROLES } from './roles.js';
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/+esm';
+import { createClient } from './vendor/supabase/@supabase__supabase-js@2.45.0.js';
 
 const QS = new URLSearchParams(location.search);
 const LITE = QS.has('lite');
@@ -4316,7 +4316,11 @@ function buildProps() {
 
 const startButtons = [$('play'), $('create'), $('join')];
 for (let i = 0; i < startButtons.length; i++) {
-  if (startButtons[i]) startButtons[i].dataset.label = startButtons[i].textContent;
+  // the markup ships the loading label and carries the real one in data-label, so a page
+  // whose module never ran never shows a button that looks ready and does nothing
+  if (startButtons[i] && !startButtons[i].dataset.label) {
+    startButtons[i].dataset.label = startButtons[i].textContent;
+  }
 }
 function setStartLoading(on) {
   for (let i = 0; i < startButtons.length; i++) {
