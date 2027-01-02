@@ -1116,7 +1116,7 @@ function vmPlace() {
   vmCamera.aspect = aspect;
   vmCamera.updateProjectionMatrix();
   vmBase.x = halfW * 0.30;
-  vmBase.y = -halfH * 0.64;
+  vmBase.y = -halfH * 0.40;
   gun.position.set(vmBase.x, vmBase.y, vmBase.z);
   gun.rotation.set(vmBase.rx, vmBase.ry, vmBase.rz);
 }
@@ -1942,7 +1942,8 @@ function stepZombie(z, tx, tz, dt, speed) {
     if (!collides(nx, nz, 0.32)) {
       z.group.position.x = nx;
       z.group.position.z = nz;
-      z.group.rotation.y = a;
+      z.moveAngle = a;
+      z.moved += speed * dt;
       return true;
     }
   }
@@ -1968,6 +1969,7 @@ function updateZombies(dt) {
     const dx = player.x - z.group.position.x;
     const dz = player.z - z.group.position.z;
     const dist = Math.hypot(dx, dz) || 0.0001;
+    z.moved = 0;
     if (z.mixer) z.mixer.update(dt);
 
     z.perceiveT -= dt;
@@ -1986,7 +1988,16 @@ function updateZombies(dt) {
         if (z.lostT > 0.9) { z.state = 'search'; z.searchT = 0; }
       }
     }
-    if (z.state === 'hunt' && dist < Z_VIEW) z.group.rotation.y = Math.atan2(dx, dz);
+    // Turn, do not snap. The body follows the way it is walking and only swings
+    // onto the player once it is close enough for that to mean anything.
+    const wantFace = (z.state === 'hunt' && dist < 6)
+      ? Math.atan2(dx, dz)
+      : (typeof z.moveAngle === 'number' ? z.moveAngle : z.group.rotation.y);
+    let da = wantFace - z.group.rotation.y;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    const maxTurn = (z.state === 'hunt' ? 3.0 : 2.2) * dt;
+    z.group.rotation.y += Math.max(-maxTurn, Math.min(maxTurn, da));
 
     if (z.attackT >= 0) {
       z.attackT += dt;
@@ -2049,10 +2060,18 @@ function updateZombies(dt) {
         z.reactT -= dt;
         if (z.reactT <= 0) playZombieAnim(z, z.fast ? 'Run_Arms' : 'Walk', 0.15);
       }
-      if (z.actions) {
-        const gait = z.fast ? z.actions.Run_Arms : z.actions.Walk;
-        if (gait && z.current === gait) {
-          gait.setEffectiveTimeScale(Math.max(0.6, Math.min(1.9, z.speed / 1.25)));
+      // The legs have to agree with the ground: the gait comes from the distance
+      // actually covered this frame, and the clip is sped up or slowed to match it.
+      const moved = z.moved;
+      z.moved = 0;
+      const actualSpeed = moved / Math.max(dt, 0.0001);
+      if (z.actions && z.reactT <= 0) {
+        const want = actualSpeed > 2.05 ? 'Run_Arms' : (actualSpeed > 0.12 ? 'Walk' : 'Idle');
+        if (!z.current || z.current !== z.actions[want]) playZombieAnim(z, want, 0.24);
+        const act = z.actions[want];
+        if (act) {
+          const stride = want === 'Run_Arms' ? 3.0 : 1.15;
+          act.setEffectiveTimeScale(Math.max(0.55, Math.min(1.8, actualSpeed / stride)));
         }
       }
     }
